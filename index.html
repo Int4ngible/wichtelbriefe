@@ -35,8 +35,10 @@ main { display: grid; grid-template-columns: 420px minmax(0, 1fr); align-items: 
 #schreiben { background: #fff; border-right: 1px solid var(--rand); min-height: calc(100vh - 56px); }
 #vorschau { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #archiv { grid-column: 1 / -1; max-width: 1100px; width: 100%; margin: 0 auto; }
-body[data-ansicht="archiv"] #schreiben, body[data-ansicht="archiv"] #vorschau { display: none; }
-body:not([data-ansicht="archiv"]) #archiv { display: none; }
+#einstellungen { grid-column: 1 / -1; max-width: 760px; width: 100%; margin: 0 auto; }
+body[data-ansicht="archiv"] :is(#schreiben, #vorschau, #einstellungen),
+body[data-ansicht="einstellungen"] :is(#schreiben, #vorschau, #archiv),
+body:is([data-ansicht="schreiben"], [data-ansicht="vorschau"]) :is(#archiv, #einstellungen) { display: none; }
 @media (min-width: 901px) { .reiter [data-ziel="vorschau"] { display: none; } #vorschau { position: sticky; top: 56px; max-height: calc(100vh - 56px); overflow-y: auto; } }
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr; }
@@ -49,13 +51,14 @@ body:not([data-ansicht="archiv"]) #archiv { display: none; }
   .kopf h1 { font-size: 24px; width: 100%; }
   .reiter { width: 100%; margin: 0; }
   .reiter button { flex: 1; padding: 6px 4px; }
+  #einstellungen .zwei { grid-template-columns: 1fr; }
 }
 
 /* Formular */
 fieldset { border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 18px; background: var(--papier); }
 legend { font-weight: 600; padding: 0 6px; color: var(--rot); }
 label.feld { display: block; font-size: 13px; color: var(--grau); margin: 12px 0 4px; }
-input[type=text], input[type=date], textarea { width: 100%; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid #d6ccbd; border-radius: 8px; background: #fff; color: inherit; }
+input[type=text], input[type=password], input[type=date], textarea { width: 100%; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid #d6ccbd; border-radius: 8px; background: #fff; color: inherit; }
 textarea { min-height: 170px; resize: vertical; line-height: 1.45; }
 input:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 2px solid var(--rot); outline-offset: 1px; }
 .zeile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -93,7 +96,21 @@ canvas.blatt { width: min(100%, 560px); aspect-ratio: 210 / 297; background: #ff
 
 /* Archiv */
 .archiv-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.archiv-kopf h2 { font-family: 'Caveat', cursive; color: var(--rot); font-size: 34px; margin: 0 auto 0 0; }
+.archiv-kopf h2, .titel-h { font-family: 'Caveat', cursive; color: var(--rot); font-size: 34px; margin: 0 auto 0 0; }
+.titel-h { margin-bottom: 12px; }
+/* Gemini */
+.ki { margin-top: 14px; padding: 10px 12px 12px; border-radius: 10px; background: #fff; border: 1px dashed #e0c3b0; }
+.ki label.feld { margin-top: 0; }
+textarea.idee, #flocke-beschreibung { min-height: 70px; }
+.leise-text { color: #8a8178; }
+.btn.ki-btn { border-color: var(--rot); color: var(--rot); font-weight: 600; }
+.btn:disabled { opacity: .55; cursor: wait; }
+.ki-status { font-size: 14px; color: #6b3a1f; margin-top: 8px; }
+.ki-status:empty { display: none; }
+.ki-status.laeuft::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid var(--rot); border-right-color: transparent; border-radius: 50%; animation: dreh 0.9s linear infinite; vertical-align: -1px; }
+@keyframes dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ki-status.laeuft::before { animation: none; } }
+select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; border: 1px solid #d6ccbd; width: 100%; background: #fff; color: inherit; }
 .karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; }
 .karte { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 66px minmax(0,1fr); gap: 12px; }
 .karte img, .karte .ohne { width: 66px; height: 88px; object-fit: cover; border-radius: 6px; background: linear-gradient(160deg, #ffe1b8, #f6c3a6); }
@@ -115,6 +132,7 @@ canvas.blatt { width: min(100%, 560px); aspect-ratio: 210 / 297; background: #ff
     <button role="tab" data-ziel="schreiben" aria-selected="true">Schreiben</button>
     <button role="tab" data-ziel="vorschau" aria-selected="false">Vorschau</button>
     <button role="tab" data-ziel="archiv" aria-selected="false">Archiv</button>
+    <button role="tab" data-ziel="einstellungen" aria-selected="false" aria-label="Einstellungen" title="Einstellungen">⚙</button>
   </nav>
 </header>
 
@@ -142,6 +160,35 @@ canvas.blatt { width: min(100%, 560px); aspect-ratio: 210 / 297; background: #ff
     <p class="hinweis">Das Archiv liegt in diesem Browser auf diesem Gerät. Um Briefe aufs andere Gerät zu bringen: hier „Archiv sichern“, die Datei z. B. in iCloud oder Google Drive ablegen und auf dem anderen Gerät mit „Archiv laden“ einlesen. Bereits vorhandene Briefe werden dabei nicht doppelt angelegt.</p>
     <div class="karten" id="karten"></div>
   </section>
+  <section class="ansicht" id="einstellungen">
+    <h2 class="titel-h">Einstellungen</h2>
+    <fieldset>
+      <legend>Gemini</legend>
+      <label class="feld" for="key">API-Schlüssel (aus Google AI Studio)</label>
+      <div class="zeile">
+        <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="AIza…" style="flex:1">
+        <button class="btn" id="key-zeigen" type="button">zeigen</button>
+      </div>
+      <div class="zeile" style="margin-top:10px">
+        <button class="btn haupt" id="verbindung" type="button">Speichern &amp; Verbindung testen</button>
+        <button class="btn leise" id="key-weg" type="button">Schlüssel entfernen</button>
+      </div>
+      <div class="ki-status" id="verbindung-status" role="status"></div>
+      <p class="hinweis">Der Schlüssel bleibt nur in diesem Browser auf diesem Gerät. Er steht nicht im Programm auf GitHub und wird bei „Archiv sichern“ nicht mitgespeichert. Auf jedem Gerät einmal eintragen.</p>
+      <div class="zwei">
+        <div><label class="feld" for="bildmodell">Bildmodell</label><select id="bildmodell"></select></div>
+        <div><label class="feld" for="textmodell">Textmodell (für die Bildidee)</label><select id="textmodell"></select></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>So sieht Flocke aus</legend>
+      <label class="feld" for="flocke-beschreibung">Beschreibung – kommt in jede Bildanfrage, damit Flocke immer gleich aussieht</label>
+      <textarea id="flocke-beschreibung"></textarea>
+      <label class="feld">Referenzbild (optional) – ein Bild, auf dem dir Flocke besonders gut gefällt</label>
+      <div class="zeile" id="referenz-zeile"></div>
+    </fieldset>
+    <p class="hinweis" id="zaehler"></p>
+  </section>
 </main>
 
 <div id="ergebnis" role="dialog" aria-labelledby="ergebnis-titel">
@@ -166,7 +213,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Dein Wichtel Flocke', bild: null, ausmalAn: true, ausmalbild: null });
+const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Dein Wichtel Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
 const hatInhalt = b => !!(b.text.trim() || b.anrede.trim() || b.bild || b.ausmalbild);
 const datumLang = iso => { const [y, m, d] = (iso || '').split('-').map(Number); if (!y) return ''; return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
 function melden(text) { const m = $('#meldung'); m.textContent = text; m.classList.add('zeigen'); clearTimeout(melden.t); melden.t = setTimeout(() => m.classList.remove('zeigen'), 2600); }
@@ -196,7 +243,7 @@ let speicherTimer;
 function speichern() { clearTimeout(speicherTimer); speicherTimer = setTimeout(() => speicher.schreiben('entwurf', briefe).catch(e => console.warn('Speichern fehlgeschlagen', e)), 300); }
 
 async function startdaten() {
-  try { const e = await speicher.lesen('entwurf'); if (Array.isArray(e) && e.length === 2) return e; } catch (e) { console.warn(e); }
+  try { const e = await speicher.lesen('entwurf'); if (Array.isArray(e) && e.length === 2) return e.map(b => ({ ...LEER(), ...b })); } catch (e) { console.warn(e); }
   try { // Übernahme aus der ersten Version (localStorage)
     const alt = JSON.parse(localStorage.getItem('wichtelbriefe-flocke-v1'));
     if (Array.isArray(alt) && alt.length === 2) return alt.map(b => ({ ...LEER(), ...b }));
@@ -221,11 +268,22 @@ function formulareBauen() {
       <label class="feld" for="text${i}">Text (Leerzeile = neuer Absatz)</label>
       <textarea id="text${i}" data-i="${i}" data-k="text" placeholder="Heute Nacht habe ich …">${esc(b.text)}</textarea>
       <div class="warnung" id="warnung${i}" role="status"></div>
+      <div class="ki">
+        <label class="feld" for="idee${i}">Bildidee für Gemini <span class="leise-text">– leer lassen, dann schreibt Gemini sie aus deinem Brief</span></label>
+        <textarea class="idee" id="idee${i}" data-i="${i}" data-k="idee" placeholder="z. B. Flocke sitzt auf der Keksdose und knabbert an einem Zimtstern">${esc(b.idee)}</textarea>
+        <div class="zeile" style="margin-top:8px">
+          <button class="btn ki-btn" data-ki="bild" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ Bild erzeugen</button>
+          ${b.ausmalAn ? `<button class="btn ki-btn" data-ki="ausmal" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ Ausmalbild</button>` : ''}
+          <button class="btn leise" data-ki="idee" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Idee neu schreiben</button>
+        </div>
+        <div class="ki-status ${kiLaeuft[i] ? 'laeuft' : ''}" id="kistatus${i}" role="status">${esc(kiStatus[i])}</div>
+      </div>
       <label class="feld">Bild für die Vorderseite (wird hochkant zugeschnitten)</label>
       <div class="zeile">
         ${b.bild ? `<img class="vorschaubild" src="${b.bild}" alt="">` : ''}
         <label class="btn">${b.bild ? 'Anderes Bild' : 'Bild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="bild"></label>
         ${b.bild ? `<button class="btn leise" data-i="${i}" data-weg="bild">entfernen</button>` : ''}
+        ${b.bildVorher ? `<button class="btn leise" data-i="${i}" data-zurueck="bild">↶ vorheriges</button>` : ''}
       </div>
       <label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
       ${b.ausmalAn ? `
@@ -233,8 +291,9 @@ function formulareBauen() {
         ${b.ausmalbild ? `<img class="vorschaubild quer" src="${b.ausmalbild}" alt="">` : ''}
         <label class="btn">${b.ausmalbild ? 'Anderes Ausmalbild' : 'Ausmalbild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="ausmalbild"></label>
         ${b.ausmalbild ? `<button class="btn leise" data-i="${i}" data-weg="ausmalbild">entfernen</button>` : ''}
+        ${b.ausmalbildVorher ? `<button class="btn leise" data-i="${i}" data-zurueck="ausmalbild">↶ vorheriges</button>` : ''}
       </div>` : ''}
-      <div class="zeile" style="margin-top:12px"><button class="btn leise" data-neu="${i}">Neuer Brief (der jetzige kommt ins Archiv)</button></div>
+      <div class="zeile" style="margin-top:12px"><button class="btn leise" data-neu="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Neuer Brief (der jetzige kommt ins Archiv)</button></div>
     </fieldset>`).join('');
 }
 
@@ -253,7 +312,9 @@ form.addEventListener('change', async e => {
 });
 form.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.dataset.weg) { briefe[+t.dataset.i][t.dataset.weg] = null; speichern(); formulareBauen(); vorschauPlanen(); }
+  if (t.dataset.weg) { const b = briefe[+t.dataset.i], k = t.dataset.weg; b[k + 'Vorher'] = b[k]; b[k] = null; speichern(); formulareBauen(); vorschauPlanen(); }
+  if (t.dataset.zurueck) { const b = briefe[+t.dataset.i], k = t.dataset.zurueck; [b[k], b[k + 'Vorher']] = [b[k + 'Vorher'], b[k]]; speichern(); formulareBauen(); vorschauPlanen(); }
+  if (t.dataset.ki) kiAktion(+t.dataset.i, t.dataset.ki);
   if (t.dataset.neu !== undefined) {
     const i = +t.dataset.neu;
     if (hatInhalt(briefe[i])) await archivieren([briefe[i]]);
@@ -271,9 +332,9 @@ function bildVerkleinern(datei, max = 1800) {
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', 0.9));
+      if (typeof datei !== 'string') URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', 0.9));
     };
-    img.onerror = fehler; img.src = URL.createObjectURL(datei);
+    img.onerror = fehler; img.src = typeof datei === 'string' ? datei : URL.createObjectURL(datei);
   });
 }
 
@@ -445,7 +506,7 @@ new ResizeObserver(vorschauPlanen).observe($('#vorschau'));
 function ansicht(ziel) {
   document.body.dataset.ansicht = ziel;
   document.querySelectorAll('.reiter button').forEach(b => b.setAttribute('aria-selected', b.dataset.ziel === ziel));
-  if (ziel === 'archiv') archivZeigen(); else vorschauPlanen();
+  if (ziel === 'archiv') archivZeigen(); else if (ziel === 'einstellungen') einstellungenZeigen(); else vorschauPlanen();
   window.scrollTo(0, 0);
 }
 document.querySelector('.reiter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ansicht(b.dataset.ziel); });
@@ -495,7 +556,7 @@ async function dateiWeitergeben(blob, name, typ) {
 
 /* ================= Archiv ================= */
 async function archivieren(liste) {
-  try { for (const b of liste) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); }
+  try { for (const { bildVorher, ausmalbildVorher, ...b } of liste) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); }
   catch (e) { console.warn(e); melden('Archiv konnte nicht gespeichert werden.'); }
 }
 async function archivZeigen() {
@@ -549,7 +610,7 @@ $('#importieren').addEventListener('change', async e => {
     for (const r of daten.briefe) {
       if (typeof r?.id !== 'string') continue;
       const b = { ...LEER(), id: r.id, datum: String(r.datum || ''), anrede: String(r.anrede || ''), text: String(r.text || ''), gruss: String(r.gruss ?? ''),
-        ausmalAn: r.ausmalAn !== false, bild: bild(r.bild), ausmalbild: bild(r.ausmalbild), archiviertAm: Number(r.archiviertAm) || Date.now() };
+        idee: String(r.idee || ''), ausmalAn: r.ausmalAn !== false, bild: bild(r.bild), ausmalbild: bild(r.ausmalbild), archiviertAm: Number(r.archiviertAm) || Date.now() };
       const alt = vorhanden.get(b.id);
       if (alt && alt.archiviertAm >= b.archiviertAm) continue;
       await speicher.ablegen(b); neu++;
@@ -558,9 +619,178 @@ $('#importieren').addEventListener('change', async e => {
   } catch (err) { console.warn(err); melden('Diese Datei ist kein Flocke-Archiv.'); }
 });
 
+/* ================= Gemini ================= */
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const STANDARD = {
+  bildModell: 'gemini-3.1-flash-image',
+  textModell: 'gemini-flash-latest',
+  flocke: 'ein kleiner, freundlicher Wichtel namens Flocke mit langer roter Zipfelmütze mit weißem Bommel, flauschigem weißem Bart, runder rosiger Nase, moosgrünem Kittel und kleinen braunen Stiefeln',
+  bildListe: [], textListe: []
+};
+const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
+const STIL_AUSMAL = 'Black-and-white colouring page for children aged 4 to 8: clean, thick black outlines on a pure white background, no shading, no grey, no colour, large simple areas that are easy to colour in.';
+const jsonLesen = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+let einst = { ...STANDARD, ...(jsonLesen('flocke-einstellungen') || {}) };
+function einstSpeichern() { try { localStorage.setItem('flocke-einstellungen', JSON.stringify(einst)); } catch {} }
+const schluessel = {
+  lesen() { try { return localStorage.getItem('flocke-gemini-key') || ''; } catch { return ''; } },
+  setzen(v) { try { v ? localStorage.setItem('flocke-gemini-key', v) : localStorage.removeItem('flocke-gemini-key'); } catch {} }
+};
+let referenz = null; // Data-URL des Referenzbilds (IndexedDB)
+const kiLaeuft = [false, false], kiStatus = ['', ''];
+
+class KiFehler extends Error { constructor(status, text) { super(text); this.status = status; } }
+function fehlerText(e) {
+  const t = e.message || '';
+  if (t === 'KEIN_SCHLUESSEL') return 'Kein API-Schlüssel eingetragen (⚙ Einstellungen).';
+  if (e instanceof TypeError) return 'Keine Verbindung zu Gemini – Internet prüfen.';
+  if (e.status === 400 && /api key/i.test(t)) return 'Der API-Schlüssel ist ungültig. Bitte in den Einstellungen prüfen.';
+  if (e.status === 401 || e.status === 403) return 'Der Schlüssel darf dieses Modell nicht nutzen. Ist im Google-Projekt die Abrechnung aktiviert?';
+  if (e.status === 404) return 'Modell nicht gefunden. In den Einstellungen „Verbindung testen“ drücken.';
+  if (e.status === 429) return 'Gemini meldet: zu viele Anfragen oder Kontingent aufgebraucht. Kurz warten oder Abrechnung prüfen.';
+  if (e.status >= 500) return 'Gemini ist gerade überlastet. Bitte gleich nochmal versuchen.';
+  return t || 'Unbekannter Fehler bei Gemini.';
+}
+async function gemini(modell, parts, generationConfig) {
+  const key = schluessel.lesen(); if (!key) throw new KiFehler(0, 'KEIN_SCHLUESSEL');
+  const r = await fetch(`${API}/models/${encodeURIComponent(modell)}:generateContent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], ...(generationConfig ? { generationConfig } : {}) })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new KiFehler(r.status, j.error?.message || r.statusText);
+  return j;
+}
+const teileVon = j => j.candidates?.[0]?.content?.parts || [];
+const blockGrund = j => { const g = j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason; return g && g !== 'STOP' ? g : ''; };
+const bildTeil = dataUrl => { const [kopf, daten] = dataUrl.split(','); return { inlineData: { mimeType: kopf.slice(5).split(';')[0], data: daten } }; };
+
+async function ideeSchreiben(b) {
+  const anweisung = `Du hilfst Eltern, Wichtelbriefe für ihre Kinder zu illustrieren. Unten steht ein Brief des Wichtels Flocke.
+Beschreibe EINE einfache, gemütliche Szene, die zum Brief passt und sich als Bilderbuch-Illustration im Hochformat eignet.
+Flocke sieht so aus: ${einst.flocke}.
+Regeln: 2 bis 3 Sätze auf Deutsch. Konkreter Ort und konkrete Gegenstände aus dem Brief. Flocke ist die Hauptfigur. Kinder höchstens klein und von hinten. Keine Schrift im Bild. Antworte nur mit der Szenenbeschreibung.
+
+Brief:
+${b.anrede}
+${b.text}`;
+  const j = await gemini(einst.textModell, [{ text: anweisung }], { temperature: 1 });
+  const t = teileVon(j).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!t) throw new KiFehler(0, 'Gemini hat keine Bildidee geliefert' + (blockGrund(j) ? ` (${blockGrund(j)})` : '') + '. Bitte nochmal versuchen oder selbst eine Idee eintragen.');
+  return t;
+}
+async function bildAnfragen(parts, format) {
+  let j;
+  try { j = await gemini(einst.bildModell, parts, { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: format } }); }
+  catch (e) { // ältere Modelle kennen kein Seitenverhältnis → ohne erneut versuchen
+    if (e.status === 400 && /aspect|image_?config/i.test(e.message)) j = await gemini(einst.bildModell, parts, { responseModalities: ['TEXT', 'IMAGE'] });
+    else throw e;
+  }
+  const teil = teileVon(j).find(p => (p.inlineData || p.inline_data)?.data);
+  if (!teil) {
+    const g = blockGrund(j);
+    throw new KiFehler(0, g ? `Gemini hat kein Bild geliefert (${g}). Bildidee etwas ändern und nochmal versuchen.` : 'Gemini hat kein Bild geliefert. Bitte nochmal versuchen.');
+  }
+  const d = teil.inlineData || teil.inline_data;
+  try { localStorage.setItem('flocke-zaehler', String((+localStorage.getItem('flocke-zaehler') || 0) + 1)); } catch {}
+  return bildVerkleinern(`data:${d.mimeType || d.mime_type || 'image/png'};base64,${d.data}`);
+}
+function bildErzeugen(b) {
+  const parts = [];
+  if (referenz) parts.push(bildTeil(referenz), { text: 'Das ist ein Referenzbild von Flocke. Zeichne Flocke genau so: gleiche Mütze, gleicher Bart, gleiche Kleidung, gleiche Proportionen.' });
+  parts.push({ text: `${STIL_BILD}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nHochformat. Keine Schrift, keine Buchstaben, keine Wörter im Bild.` });
+  return bildAnfragen(parts, '3:4');
+}
+function ausmalErzeugen(b) {
+  const parts = b.bild
+    ? [bildTeil(b.bild), { text: `Wandle diese Illustration in eine Ausmalvorlage im Querformat um: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.` }]
+    : [{ text: `${STIL_AUSMAL}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nQuerformat. Keine Schrift im Bild.` }];
+  return bildAnfragen(parts, '3:2');
+}
+function kiMelden(i, text) { kiStatus[i] = text; const el = $('#kistatus' + i); if (el) el.textContent = text; }
+async function kiAktion(i, art) {
+  if (!schluessel.lesen()) { ansicht('einstellungen'); melden('Bitte zuerst den Gemini-API-Schlüssel eintragen.'); return; }
+  if (kiLaeuft[i]) return;
+  const b = briefe[i];
+  if (!b.text.trim() && !b.idee.trim()) { melden('Erst den Brief schreiben – daraus entsteht die Bildidee.'); return; }
+  kiLaeuft[i] = true; kiStatus[i] = ''; formulareBauen();
+  try {
+    if (art === 'idee' || !b.idee.trim()) {
+      kiMelden(i, 'Flocke überlegt sich ein Bild …');
+      b.idee = await ideeSchreiben(b); speichern(); formulareBauen();
+    }
+    if (art === 'bild') {
+      kiMelden(i, 'Flocke malt das Bild … (etwa 10–30 Sekunden)');
+      const neu = await bildErzeugen(b); b.bildVorher = b.bild; b.bild = neu;
+    }
+    if (art === 'ausmal') {
+      kiMelden(i, b.bild ? 'Flocke macht aus dem Bild ein Ausmalbild …' : 'Flocke zeichnet das Ausmalbild …');
+      const neu = await ausmalErzeugen(b); b.ausmalbildVorher = b.ausmalbild; b.ausmalbild = neu;
+    }
+    kiStatus[i] = '';
+  } catch (e) { console.warn(e); kiStatus[i] = fehlerText(e); }
+  finally { kiLaeuft[i] = false; speichern(); formulareBauen(); vorschauPlanen(); }
+}
+
+/* ================= Einstellungen ================= */
+const waehle = (liste, muster) => {
+  for (const m of muster) { const t = liste.filter(n => m.test(n)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })); if (t.length) return t[0]; }
+  return '';
+};
+function einstellungenZeigen() {
+  $('#key').value = schluessel.lesen();
+  for (const [id, liste, wert] of [['#bildmodell', einst.bildListe, einst.bildModell], ['#textmodell', einst.textListe, einst.textModell]]) {
+    const namen = [...new Set([wert, ...(liste || [])])];
+    $(id).innerHTML = namen.map(n => `<option value="${esc(n)}" ${n === wert ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  }
+  $('#flocke-beschreibung').value = einst.flocke;
+  $('#referenz-zeile').innerHTML = `
+    ${referenz ? `<img class="vorschaubild" src="${referenz}" alt="Referenzbild">` : ''}
+    <label class="btn">Bild wählen<input type="file" accept="image/*" id="referenz-datei"></label>
+    ${briefe.some(b => b.bild) ? '<button class="btn" type="button" id="referenz-aus-brief">Bild aus Brief 1/2 nehmen</button>' : ''}
+    ${referenz ? '<button class="btn leise" type="button" id="referenz-weg">entfernen</button>' : ''}`;
+  let n = 0; try { n = +localStorage.getItem('flocke-zaehler') || 0; } catch {}
+  $('#zaehler').textContent = `Auf diesem Gerät bisher erzeugte Bilder: ${n}. Jedes Bild kostet bei Google ein paar Cent – die genauen Kosten siehst du in Google AI Studio unter „Usage“.`;
+}
+async function verbindungTesten() {
+  const key = $('#key').value.trim(), st = $('#verbindung-status');
+  schluessel.setzen(key);
+  if (!key) { st.className = 'ki-status'; st.textContent = 'Kein Schlüssel gespeichert.'; return; }
+  st.className = 'ki-status laeuft'; st.textContent = 'Prüfe die Verbindung …';
+  try {
+    const r = await fetch(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new KiFehler(r.status, j.error?.message || r.statusText);
+    const namen = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name).replace(/^models\//, ''));
+    einst.bildListe = namen.filter(n => /^gemini/.test(n) && /image/.test(n));
+    einst.textListe = namen.filter(n => /^gemini/.test(n) && !/image|tts|audio|live|embed|robotics|computer|native/.test(n));
+    if (!einst.bildListe.includes(einst.bildModell)) einst.bildModell = waehle(einst.bildListe, [/^gemini-[\d.]+-flash-image$/, /flash-image$/, /flash-image/, /image/]) || einst.bildModell;
+    if (!einst.textListe.includes(einst.textModell)) einst.textModell = waehle(einst.textListe, [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /flash$/, /flash/]) || einst.textModell;
+    einstSpeichern(); einstellungenZeigen();
+    st.className = 'ki-status';
+    st.textContent = einst.bildListe.length ? `✓ Verbindung klappt. Bildmodell: ${einst.bildModell}` : '✓ Schlüssel gültig, aber kein Bildmodell verfügbar – ist die Abrechnung im Google-Projekt aktiviert?';
+  } catch (e) { st.className = 'ki-status'; st.textContent = fehlerText(e); }
+}
+$('#verbindung').addEventListener('click', verbindungTesten);
+$('#key-zeigen').addEventListener('click', e => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; e.target.textContent = k.type === 'password' ? 'zeigen' : 'verbergen'; });
+$('#key-weg').addEventListener('click', () => { schluessel.setzen(''); $('#key').value = ''; $('#verbindung-status').textContent = 'Schlüssel entfernt.'; });
+$('#bildmodell').addEventListener('change', e => { einst.bildModell = e.target.value; einstSpeichern(); });
+$('#textmodell').addEventListener('change', e => { einst.textModell = e.target.value; einstSpeichern(); });
+$('#flocke-beschreibung').addEventListener('input', e => { einst.flocke = e.target.value.trim() || STANDARD.flocke; einstSpeichern(); });
+async function referenzSetzen(wert) { referenz = wert; try { await speicher.schreiben('referenz', wert); } catch {} einstellungenZeigen(); }
+$('#referenz-zeile').addEventListener('change', async e => {
+  if (e.target.id !== 'referenz-datei' || !e.target.files?.[0]) return;
+  try { referenzSetzen(await bildVerkleinern(e.target.files[0], 1024)); } catch { melden('Dieses Bild konnte nicht gelesen werden.'); }
+});
+$('#referenz-zeile').addEventListener('click', async e => {
+  if (e.target.id === 'referenz-aus-brief') referenzSetzen(await bildVerkleinern((briefe.find(b => b.bild)).bild, 1024));
+  if (e.target.id === 'referenz-weg') referenzSetzen(null);
+});
+
 /* ================= Start ================= */
 (async () => {
   briefe = await startdaten();
+  try { referenz = (await speicher.lesen('referenz')) || null; } catch {}
   formulareBauen(); vorschauPlanen();
   schriftBereit.then(vorschauPlanen);
 })();

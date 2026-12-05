@@ -105,7 +105,8 @@ textarea.idee, #flocke-beschreibung { min-height: 70px; }
 .leise-text { color: #8a8178; }
 .btn.ki-btn { border-color: var(--rot); color: var(--rot); font-weight: 600; }
 .btn:disabled { opacity: .55; cursor: wait; }
-.ki-status { font-size: 14px; color: #6b3a1f; margin-top: 8px; }
+.ki-status { font-size: 14px; color: #6b3a1f; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.app-weg { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e8d6c8; font-size: 13.5px; }
 .ki-status:empty { display: none; }
 .ki-status.laeuft::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid var(--rot); border-right-color: transparent; border-radius: 50%; animation: dreh 0.9s linear infinite; vertical-align: -1px; }
 @keyframes dreh { to { transform: rotate(360deg); } }
@@ -276,6 +277,11 @@ function formulareBauen() {
           ${b.ausmalAn ? `<button class="btn ki-btn" data-ki="ausmal" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ Ausmalbild</button>` : ''}
           <button class="btn leise" data-ki="idee" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Idee neu schreiben</button>
         </div>
+        <div class="zeile app-weg">
+          <span class="leise-text">Ohne API, mit deinem Gemini-Abo in der Gemini-App:</span>
+          <button class="btn leise" data-prompt="bild" data-i="${i}">Bild-Prompt kopieren</button>
+          ${b.ausmalAn ? `<button class="btn leise" data-prompt="ausmal" data-i="${i}">Ausmal-Prompt kopieren</button>` : ''}
+        </div>
         <div class="ki-status ${kiLaeuft[i] ? 'laeuft' : ''}" id="kistatus${i}" role="status">${esc(kiStatus[i])}</div>
       </div>
       <label class="feld">Bild für die Vorderseite (wird hochkant zugeschnitten)</label>
@@ -315,6 +321,7 @@ form.addEventListener('click', async e => {
   if (t.dataset.weg) { const b = briefe[+t.dataset.i], k = t.dataset.weg; b[k + 'Vorher'] = b[k]; b[k] = null; speichern(); formulareBauen(); vorschauPlanen(); }
   if (t.dataset.zurueck) { const b = briefe[+t.dataset.i], k = t.dataset.zurueck; [b[k], b[k + 'Vorher']] = [b[k + 'Vorher'], b[k]]; speichern(); formulareBauen(); vorschauPlanen(); }
   if (t.dataset.ki) kiAktion(+t.dataset.i, t.dataset.ki);
+  if (t.dataset.prompt) promptKopieren(+t.dataset.i, t.dataset.prompt);
   if (t.dataset.neu !== undefined) {
     const i = +t.dataset.neu;
     if (hatInhalt(briefe[i])) await archivieren([briefe[i]]);
@@ -647,9 +654,12 @@ function fehlerText(e) {
   if (e.status === 400 && /api key/i.test(t)) return 'Der API-Schlüssel ist ungültig. Bitte in den Einstellungen prüfen.';
   if (e.status === 401 || e.status === 403) return 'Der Schlüssel darf dieses Modell nicht nutzen. Ist im Google-Projekt die Abrechnung aktiviert?';
   if (e.status === 404) return 'Modell nicht gefunden. In den Einstellungen „Verbindung testen“ drücken.';
-  if (e.status === 429) return 'Gemini meldet: zu viele Anfragen oder Kontingent aufgebraucht. Kurz warten oder Abrechnung prüfen.';
-  if (e.status >= 500) return 'Gemini ist gerade überlastet. Bitte gleich nochmal versuchen.';
-  return t || 'Unbekannter Fehler bei Gemini.';
+  let text = t || 'Unbekannter Fehler bei Gemini.';
+  if (e.status === 429) text = /limit:\s*0\b|free_?tier/i.test(t)
+    ? 'Limit erreicht: Für dieses Modell hat dein API-Projekt kein Kontingent. Meist heißt das: Das Google-Projekt läuft in der kostenlosen Stufe ohne Abrechnung – dort gibt es keine Bilder.'
+    : 'Limit erreicht: zu viele Anfragen oder Kontingent aufgebraucht. Kurz warten oder Abrechnung prüfen.';
+  else if (e.status >= 500) text = 'Gemini ist gerade überlastet. Bitte gleich nochmal versuchen.';
+  return e.status && t ? `${text}\n\nGoogle meldet (${e.status}): ${t.slice(0, 500)}` : text;
 }
 async function gemini(modell, parts, generationConfig) {
   const key = schluessel.lesen(); if (!key) throw new KiFehler(0, 'KEIN_SCHLUESSEL');
@@ -714,11 +724,13 @@ async function kiAktion(i, art) {
   const b = briefe[i];
   if (!b.text.trim() && !b.idee.trim()) { melden('Erst den Brief schreiben – daraus entsteht die Bildidee.'); return; }
   kiLaeuft[i] = true; kiStatus[i] = ''; formulareBauen();
+  let schritt = 'Bildidee', modell = einst.textModell;
   try {
     if (art === 'idee' || !b.idee.trim()) {
       kiMelden(i, 'Flocke überlegt sich ein Bild …');
       b.idee = await ideeSchreiben(b); speichern(); formulareBauen();
     }
+    schritt = art === 'ausmal' ? 'Ausmalbild' : 'Bild'; modell = einst.bildModell;
     if (art === 'bild') {
       kiMelden(i, 'Flocke malt das Bild … (etwa 10–30 Sekunden)');
       const neu = await bildErzeugen(b); b.bildVorher = b.bild; b.bild = neu;
@@ -728,8 +740,23 @@ async function kiAktion(i, art) {
       const neu = await ausmalErzeugen(b); b.ausmalbildVorher = b.ausmalbild; b.ausmalbild = neu;
     }
     kiStatus[i] = '';
-  } catch (e) { console.warn(e); kiStatus[i] = fehlerText(e); }
+  } catch (e) { console.warn(e); kiStatus[i] = (e.status ? `Schritt „${schritt}“ mit ${modell}:\n` : '') + fehlerText(e); }
   finally { kiLaeuft[i] = false; speichern(); formulareBauen(); vorschauPlanen(); }
+}
+
+// Prompt für die Gemini-App (nutzt das Gemini-Abo statt der API)
+function appPrompt(b, art) {
+  const szene = b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtels Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
+  if (art === 'ausmal') return `Mach aus dem angehängten Bild eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren. ${STIL_AUSMAL} Keine Schrift im Bild.\n\n(Ohne Bild: Hauptfigur: ${einst.flocke}. ${szene})`;
+  return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
+}
+async function promptKopieren(i, art) {
+  const text = appPrompt(briefe[i], art);
+  const hinweis = art === 'ausmal'
+    ? 'Ausmal-Prompt kopiert. In der Gemini-App das fertige Bild anhängen, Text einfügen, Ergebnis speichern und hier mit „Ausmalbild wählen“ hochladen.'
+    : 'Bild-Prompt kopiert. In der Gemini-App einfügen, Bild speichern und hier mit „Bild wählen“ hochladen.';
+  try { await navigator.clipboard.writeText(text); kiMelden(i, hinweis); }
+  catch { kiMelden(i, 'Kopieren hat nicht geklappt – bitte diesen Text markieren und kopieren:\n\n' + text); }
 }
 
 /* ================= Einstellungen ================= */

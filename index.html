@@ -495,9 +495,17 @@ function kalenderTag(c, iso, cx, cy, r) {
   c.shadowColor = 'transparent';
   c.strokeStyle = 'rgba(179,54,44,.55)'; c.lineWidth = r * .045; c.setLineDash([r * .16, r * .11]);
   c.beginPath(); c.arc(cx, cy, r * .86, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = ROT; c.font = `700 ${r * 1.05}px Caveat, cursive`; c.fillText(String(d), cx, cy - r * .16);
-  c.fillStyle = TINTE; c.font = `700 ${r * .27}px Caveat, cursive`; c.fillText(monat, cx, cy + r * .47);
+  // nach tatsächlicher Glyphen-Ausdehnung zentrieren (Caveat sitzt sonst schief)
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  const fTag = `700 ${r * 1.05}px Caveat, cursive`, fMon = `700 ${r * .27}px Caveat, cursive`;
+  c.font = fTag; const mt = c.measureText(String(d));
+  c.font = fMon; const mm = c.measureText(monat);
+  const hT = mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent;
+  const hM = mm.actualBoundingBoxAscent + mm.actualBoundingBoxDescent;
+  const luecke = r * .1, top = cy - (hT + luecke + hM) / 2;
+  const xMitte = t => cx - (t.actualBoundingBoxRight - t.actualBoundingBoxLeft) / 2;
+  c.fillStyle = ROT; c.font = fTag; c.fillText(String(d), xMitte(mt), top + mt.actualBoundingBoxAscent);
+  c.fillStyle = TINTE; c.font = fMon; c.fillText(monat, xMitte(mm), top + hT + luecke + mm.actualBoundingBoxAscent);
   c.restore();
 }
 async function briefZeichnen(c, b, y0, k) {

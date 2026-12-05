@@ -718,6 +718,14 @@ const STANDARD = {
   bildListe: [], textListe: [], modus: 'app'
 };
 const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
+// Regeln gegen typische Bildfehler (zählen, Physik, Perspektive, erfundene Extras)
+const REGELN = `Das Bild muss logisch stimmig und fehlerfrei sein:
+- Einfache Szene mit wenigen, klar erkennbaren Gegenständen (höchstens 4–5). Nichts doppelt, nichts überzählig. Paare sind genau Paare: genau zwei Stiefel, zwei Socken, zwei Hausschuhe.
+- Alles ist physikalisch richtig: Türen passen in ihren Rahmen, die Scharniere sitzen auf der einen Seite, die Klinke auf der anderen. Möbel stehen fest auf dem Boden, nichts schwebt, nichts geht ineinander über, Kerzen stehen in einem Halter.
+- Eine einheitliche Perspektive und stimmige Größenverhältnisse.
+- Flocke kommt genau einmal vor, mit zwei Händen mit je fünf Fingern. Keine weiteren Figuren, Personen oder Gesichter – auch nicht auf Bildern an der Wand –, außer der Brief verlangt sie ausdrücklich.
+- Prüfe das Bild vor der Ausgabe auf genau diese Punkte und korrigiere jeden Fehler.`;
+const AUSMAL_TREU = 'gleiche Szene, gleiche Figuren, gleiche Anzahl Gegenstände – nichts hinzufügen, nichts weglassen. Wenn das Querformat mehr Platz braucht, nur ruhige, leere Wand- oder Bodenfläche ergänzen, keine neuen Figuren, Personen, Bilder, Türen oder Möbel.';
 const STIL_AUSMAL = 'Black-and-white colouring page for children aged 4 to 8: clean, thick black outlines on a pure white background, no shading, no grey, no colour, large simple areas that are easy to colour in.';
 const jsonLesen = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let einst = { ...STANDARD, ...(jsonLesen('flocke-einstellungen') || {}) };
@@ -763,7 +771,7 @@ async function ideeSchreiben(b) {
   const anweisung = `Du hilfst Eltern, Wichtelbriefe für ihre Kinder zu illustrieren. Unten steht ein Brief des Wichtelmädchens Flocke.
 Beschreibe EINE einfache, gemütliche Szene, die zum Brief passt und sich als Bilderbuch-Illustration im Hochformat eignet.
 Flocke sieht so aus: ${einst.flocke}.
-Regeln: 2 bis 3 Sätze auf Deutsch. Konkreter Ort und konkrete Gegenstände aus dem Brief. Flocke ist die Hauptfigur – ein junges Mädchen, kein Mann. Kinder höchstens klein und von hinten. Keine Schrift im Bild. Antworte nur mit der Szenenbeschreibung.
+Regeln: 2 bis 3 Sätze auf Deutsch. Konkreter Ort und höchstens 3–4 Gegenstände aus dem Brief, nichts Überflüssiges. Flocke ist die Hauptfigur – ein junges Mädchen, kein Mann. Kinder höchstens klein und von hinten. Keine Schrift im Bild. Antworte nur mit der Szenenbeschreibung.
 
 Brief:
 ${b.anrede}
@@ -792,13 +800,13 @@ async function bildAnfragen(parts, format) {
 function bildErzeugen(b) {
   const parts = [];
   if (referenz) parts.push(bildTeil(referenz), { text: 'Das ist ein Referenzbild von Flocke. Zeichne Flocke genau so: gleiche Mütze, gleicher Bart, gleiche Kleidung, gleiche Proportionen.' });
-  parts.push({ text: `${STIL_BILD}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nHochformat. Keine Schrift, keine Buchstaben, keine Wörter im Bild.` });
+  parts.push({ text: `${STIL_BILD}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nHochformat. Keine Schrift, keine Buchstaben, keine Wörter im Bild.\n${REGELN}` });
   return bildAnfragen(parts, '3:4');
 }
 function ausmalErzeugen(b) {
   const parts = b.bild
-    ? [bildTeil(b.bild), { text: `Wandle diese Illustration in eine Ausmalvorlage im Querformat um: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.` }]
-    : [{ text: `${STIL_AUSMAL}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nQuerformat. Keine Schrift im Bild.` }];
+    ? [bildTeil(b.bild), { text: `Wandle diese Illustration in eine Ausmalvorlage im Querformat um: ${AUSMAL_TREU} Fehler aus der Vorlage (z. B. überzählige Gegenstände) nicht übernehmen. ${STIL_AUSMAL} Keine Schrift im Bild.\n${REGELN}` }]
+    : [{ text: `${STIL_AUSMAL}\nHauptfigur: ${einst.flocke}.\nSzene: ${b.idee}\nQuerformat. Keine Schrift im Bild.\n${REGELN}` }];
   return bildAnfragen(parts, '3:2');
 }
 function kiMelden(i, text) { kiStatus[i] = text; const el = $('#kistatus' + i); if (el) el.textContent = text; }
@@ -831,9 +839,9 @@ async function kiAktion(i, art) {
 
 // Prompt für die Gemini-App (nutzt das Gemini-Abo statt der API)
 function appPrompt(b, art) {
-  const szene = einst.modus === 'api' && b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtelmädchens Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
-  if (art === 'ausmal') return `Mach aus dem Bild, das du gerade gemalt hast, eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.`;
-  return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}. Falls es in diesem Chat schon Bilder von Flocke gibt, soll Flocke genauso aussehen.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
+  const szene = einst.modus === 'api' && b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtelmädchens Flocke an Kinder und male eine einfache, gemütliche Szene mit wenigen Gegenständen, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
+  if (art === 'ausmal') return `Mach aus dem Bild, das du gerade gemalt hast, eine Ausmalvorlage im Querformat 3:2: ${AUSMAL_TREU} Fehler aus der Vorlage (z. B. überzählige Gegenstände) nicht übernehmen.\n${STIL_AUSMAL} Keine Schrift im Bild.\n${REGELN}`;
+  return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}. Falls es in diesem Chat schon Bilder von Flocke gibt, soll Flocke genauso aussehen.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.\n${REGELN}`;
 }
 async function promptKopieren(i, art) {
   const text = appPrompt(briefe[i], art);

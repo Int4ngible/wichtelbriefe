@@ -174,6 +174,10 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
       <legend>Bilder erzeugen über</legend>
       <label class="check"><input type="radio" name="modus" value="app"> <span><b>Gemini-App</b> – mit deinem Gemini-Abo, ohne Zusatzkosten. Prompt kopieren, in Gemini einfügen, Bild hochladen.</span></label>
       <label class="check"><input type="radio" name="modus" value="api"> <span><b>Gemini-API</b> – automatisch per Knopfdruck. Braucht einen API-Schlüssel mit aktivierter Abrechnung.</span></label>
+      <label class="feld" for="chat-link">Link zu deinem Flocke-Chat in Gemini <span class="leise-text">– dann öffnet „Prompt kopieren &amp; Gemini öffnen“ immer diesen Chat</span></label>
+      <input type="url" id="chat-link" placeholder="https://gemini.google.com/app/…" autocomplete="off" spellcheck="false" autocapitalize="off">
+      <div class="ki-status" id="chat-link-status" role="status"></div>
+      <p class="hinweis">So findest du den Link: Gemini im <b>Browser</b> öffnen (gemini.google.com, nicht die App), links den Flocke-Chat anklicken und die Adresse aus der Adresszeile kopieren. Nicht den „Teilen“-Link nehmen – der ist öffentlich und nur eine Kopie.</p>
     </fieldset>
     <fieldset>
       <legend>Gemini</legend>
@@ -345,7 +349,7 @@ function bildBereich(b, i, feld) {
   if (app) return `
     <div class="ki">
       <div class="abschnitt">${ausmal ? 'Ausmalbild (Rückseite)' : 'Bild (Vorderseite)'}</div>
-      <a class="btn ki-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener" data-prompt="${ausmal ? 'ausmal' : 'bild'}" data-i="${i}">1 · Prompt kopieren &amp; Gemini öffnen</a>
+      <a class="btn ki-btn" href="${esc(einst.chatLink || 'https://gemini.google.com/app')}" target="_blank" rel="noopener" data-prompt="${ausmal ? 'ausmal' : 'bild'}" data-i="${i}">1 · Prompt kopieren &amp; Gemini öffnen</a>
       <p class="schritt">2 · In Gemini ${ausmal ? '<b>im selben Chat wie das Bild</b> ' : ''}ins Eingabefeld tippen, <b>Einfügen</b>, absenden. Fertiges Bild <b>herunterladen</b>.</p>
       ${hochladen}
     </div>`;
@@ -715,7 +719,7 @@ const STANDARD = {
   bildModell: 'gemini-3.1-flash-image',
   textModell: 'gemini-flash-latest',
   flocke: 'ein junges, fröhliches Wichtelmädchen namens Flocke, etwa so groß wie eine Teetasse, mit kindlichem Gesicht, rosigen Wangen und ein paar Sommersprossen, zwei rotblonden geflochtenen Zöpfen, langer roter Zipfelmütze mit weißem Bommel, moosgrünem Kleid mit weißem Kragen, gestreiften Strumpfhosen und kleinen braunen Stiefeln. Kein Bart, kein Mann, kein alter Wichtel',
-  bildListe: [], textListe: [], modus: 'app'
+  bildListe: [], textListe: [], modus: 'app', chatLink: ''
 };
 const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
 // Regeln gegen typische Bildfehler (zählen, Physik, Perspektive, erfundene Extras)
@@ -871,7 +875,17 @@ const waehle = (liste, muster) => {
   return '';
 };
 document.querySelectorAll('input[name=modus]').forEach(r => r.addEventListener('change', () => { einst.modus = r.value; einstSpeichern(); formulareBauen(); }));
+const CHAT_LINK = /^https:\/\/gemini\.google\.com\/(u\/\d+\/)?(app|gem)\/[\w-]+(\/[\w-]+)?\/?(\?[^\s]*)?$/;
+$('#chat-link').addEventListener('input', e => {
+  const v = e.target.value.trim(), st = $('#chat-link-status');
+  if (!v) { einst.chatLink = ''; st.textContent = 'Kein Link – es öffnet sich jeweils ein neuer Chat.'; }
+  else if (/\/share\/|g\.co\/gemini\/share/.test(v)) { st.textContent = 'Das ist ein öffentlicher Teilen-Link, damit kann man nicht weiterschreiben. Bitte die Adresse des Chats aus der Adresszeile nehmen.'; return; }
+  else if (!CHAT_LINK.test(v)) { st.textContent = 'Der Link sollte so aussehen: https://gemini.google.com/app/…'; return; }
+  else { einst.chatLink = v; st.textContent = '✓ Gespeichert – der Knopf öffnet jetzt diesen Chat.'; }
+  einstSpeichern(); formulareBauen();
+});
 function einstellungenZeigen() {
+  $('#chat-link').value = einst.chatLink || ''; $('#chat-link-status').textContent = '';
   const sc = syncCfg.lesen(); $('#sync-repo').value = sc?.repo || ''; $('#sync-token').value = sc?.token || ''; syncAnzeigen();
   document.querySelectorAll('input[name=modus]').forEach(r => { r.checked = r.value === (einst.modus === 'api' ? 'api' : 'app'); });
   $('#key').value = schluessel.lesen();

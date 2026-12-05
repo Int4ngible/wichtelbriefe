@@ -238,9 +238,12 @@ const ROT = '#b3362c', TINTE = '#5a2e1f';
 const SCHNEE_PFAD = 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 10l3.4-1-.9-3.4M21 14l-3.4 1 .9 3.4M3 14l3.4 1-.9 3.4M21 10l-3.4-1 .9-3.4';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const heute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const isoDatum = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const heute = () => isoDatum(new Date());
+const morgen = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoDatum(d); };
+const tagDanach = iso => { const [y, m, d] = iso.split('-').map(Number); return isoDatum(new Date(y, m - 1, d + 1)); };
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Deine Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
+const LEER = () => ({ id: neueId(), datum: morgen(), anrede: '', text: '', gruss: 'Deine Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
 const hatInhalt = b => !!(b.text.trim() || b.anrede.trim() || b.bild || b.ausmalbild);
 const datumLang = iso => { const [y, m, d] = (iso || '').split('-').map(Number); if (!y) return ''; return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
 function melden(text) { const m = $('#meldung'); m.textContent = text; m.classList.add('zeigen'); clearTimeout(melden.t); melden.t = setTimeout(() => m.classList.remove('zeigen'), 2600); }
@@ -282,12 +285,37 @@ async function startdaten() {
 }
 
 /* ================= Formular ================= */
+let archivDaten = new Map(); // Datum → Ids der Briefe im Archiv
+async function archivDatenLaden() {
+  try {
+    archivDaten = new Map();
+    for (const b of await speicher.alle()) if (b.datum && !b.beispiel) { if (!archivDaten.has(b.datum)) archivDaten.set(b.datum, new Set()); archivDaten.get(b.datum).add(b.id); }
+  } catch {}
+  briefe.forEach((_, i) => datumHinweisZeigen(i));
+}
+// Nächster Brief: Tag nach dem letzten Brief (Archiv + anderer Entwurf), mindestens morgen
+function naechsterTag(ohneIndex) {
+  let letzter = '';
+  for (const d of archivDaten.keys()) if (d > letzter) letzter = d;
+  briefe.forEach((b, i) => { if (i !== ohneIndex && hatInhalt(b) && !b.beispiel && b.datum > letzter) letzter = b.datum; });
+  const vorschlag = letzter ? tagDanach(letzter) : '';
+  return vorschlag > morgen() ? vorschlag : morgen();
+}
+function datumHinweis(i) {
+  const b = briefe[i]; if (!b?.datum) return '';
+  const imArchiv = [...(archivDaten.get(b.datum) || [])].some(id => id !== b.id);
+  const imAnderen = briefe.some((x, j) => j !== i && x.datum === b.datum && hatInhalt(x) && !x.beispiel);
+  return imArchiv || imAnderen ? `Für den ${datumLang(b.datum)} gibt es schon einen Brief${imArchiv ? ' im Archiv' : ''}.` : '';
+}
+function datumHinweisZeigen(i) { const el = $('#datumhinweis' + i); if (el) el.textContent = datumHinweis(i); }
+
 function formulareBauen() {
   $('#formulare').innerHTML = briefe.map((b, i) => `
     <fieldset>
       <legend>Brief ${i + 1} · ${i === 0 ? 'obere' : 'untere'} Hälfte</legend>
-      <label class="feld" for="datum${i}">Kalendertag <span class="leise-text">– der Tag, an dem die Kinder den Brief finden; steht so auf dem Brief</span></label>
+      <label class="feld" for="datum${i}">Kalendertag <span class="leise-text">– der Tag, an dem die Kinder den Brief finden. Bei „Neuer Brief“ schlägt das Tool den Tag nach dem letzten Brief vor.</span></label>
       <input type="date" id="datum${i}" data-i="${i}" data-k="datum" value="${esc(b.datum)}" style="max-width:220px">
+      <div class="warnung" id="datumhinweis${i}" role="status">${esc(datumHinweis(i))}</div>
       <label class="feld" for="anrede${i}">Anrede</label>
       <input type="text" id="anrede${i}" data-i="${i}" data-k="anrede" value="${esc(b.anrede)}" placeholder="Liebe Lena,">
       <label class="feld" for="text${i}">Text (Leerzeile = neuer Absatz)</label>
@@ -340,6 +368,7 @@ form.addEventListener('input', e => {
   const t = e.target, k = t.dataset.k; if (!k) return;
   briefe[+t.dataset.i][k] = t.type === 'checkbox' ? t.checked : t.value;
   if (k === 'idee') briefe[+t.dataset.i].ideeQuelle = null; // selbst geschriebene Idee bleibt
+  if (k === 'datum' || k === 'text' || k === 'anrede') briefe.forEach((_, j) => datumHinweisZeigen(j));
   if (t.type === 'checkbox') formulareBauen();
   speichern(); vorschauPlanen();
 });
@@ -360,7 +389,8 @@ form.addEventListener('click', async e => {
   if (t.dataset.neu !== undefined) {
     const i = +t.dataset.neu;
     if (hatInhalt(briefe[i])) await archivieren([briefe[i]]);
-    briefe[i] = LEER(); speichern(); formulareBauen(); vorschauPlanen();
+    await archivDatenLaden();
+    briefe[i] = { ...LEER(), datum: naechsterTag(i) }; speichern(); formulareBauen(); vorschauPlanen();
     melden(`Brief ${i + 1} ist leer – der alte liegt im Archiv.`);
   }
 });
@@ -616,7 +646,7 @@ async function dateiWeitergeben(blob, name, typ) {
 
 /* ================= Archiv ================= */
 async function archivieren(liste) {
-  try { for (const { bildVorher, ausmalbildVorher, ...b } of liste) if (!b.beispiel) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); syncPlanen(3000); }
+  try { for (const { bildVorher, ausmalbildVorher, ...b } of liste) if (!b.beispiel) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); syncPlanen(3000); archivDatenLaden(); }
   catch (e) { console.warn(e); melden('Archiv konnte nicht gespeichert werden.'); }
 }
 async function archivZeigen() {
@@ -650,7 +680,7 @@ $('#karten').addEventListener('click', async e => {
     melden(`In Brief ${i + 1} geladen.`);
   } else if (t.dataset.loeschen !== undefined) {
     if (!confirm('Diesen Brief endgültig aus dem Archiv löschen?')) return;
-    await speicher.loeschen(brief.id); syncMeta.geloescht[brief.id] = Date.now(); syncMetaSpeichern(); syncPlanen(2000); archivZeigen();
+    await speicher.loeschen(brief.id); syncMeta.geloescht[brief.id] = Date.now(); syncMetaSpeichern(); syncPlanen(2000); archivZeigen(); archivDatenLaden();
   }
 });
 $('#exportieren').addEventListener('click', async () => {
@@ -675,7 +705,7 @@ $('#importieren').addEventListener('change', async e => {
       if (alt && alt.archiviertAm >= b.archiviertAm) continue;
       await speicher.ablegen(b); neu++;
     }
-    melden(neu ? `${neu} Brief${neu === 1 ? '' : 'e'} übernommen.` : 'Nichts Neues – alle Briefe waren schon im Archiv.'); archivZeigen(); if (neu) syncPlanen(2000);
+    melden(neu ? `${neu} Brief${neu === 1 ? '' : 'e'} übernommen.` : 'Nichts Neues – alle Briefe waren schon im Archiv.'); archivZeigen(); archivDatenLaden(); if (neu) syncPlanen(2000);
   } catch (err) { console.warn(err); melden('Diese Datei ist kein Flocke-Archiv.'); }
 });
 
@@ -1048,7 +1078,7 @@ async function syncDurchlauf(cfg) {
     await ghPruefen(r);
   }
   if (entwuerfeNeu) { signaturenMerken(); await speicher.schreiben('entwurf', briefe).catch(() => {}); formulareBauen(); vorschauPlanen(); }
-  syncMeta.zuletzt = Date.now(); await syncMetaSpeichern();
+  syncMeta.zuletzt = Date.now(); await syncMetaSpeichern(); archivDatenLaden();
   if (document.body.dataset.ansicht === 'archiv') archivZeigen();
   return true;
 }
@@ -1106,6 +1136,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   briefe = await startdaten();
   for (const b of briefe) if (b.gruss === 'Dein Wichtel Flocke') b.gruss = 'Deine Flocke';
   signaturenMerken();
+  archivDatenLaden();
   if (!syncMeta.entwurfIds.length) syncMeta.entwurfIds = briefe.map(b => b.id);
   try { referenz = (await speicher.lesen('referenz')) || null; } catch {}
   formulareBauen(); vorschauPlanen(); syncAnzeigen();

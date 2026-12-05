@@ -106,7 +106,11 @@ textarea.idee, #flocke-beschreibung { min-height: 70px; }
 .btn.ki-btn { border-color: var(--rot); color: var(--rot); font-weight: 600; }
 .btn:disabled { opacity: .55; cursor: wait; }
 .ki-status { font-size: 14px; color: #6b3a1f; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.app-weg { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e8d6c8; font-size: 13.5px; }
+.abschnitt { font-weight: 600; color: var(--rot); margin-bottom: 8px; }
+.schritt { margin: 8px 0; font-size: 14.5px; color: #4c443b; }
+a.btn { text-decoration: none; }
+.check input[type=radio] { width: 20px; height: 20px; accent-color: var(--rot); flex: none; }
+.check span { line-height: 1.4; }
 .ki-status:empty { display: none; }
 .ki-status.laeuft::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid var(--rot); border-right-color: transparent; border-radius: 50%; animation: dreh 0.9s linear infinite; vertical-align: -1px; }
 @keyframes dreh { to { transform: rotate(360deg); } }
@@ -163,6 +167,11 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
   </section>
   <section class="ansicht" id="einstellungen">
     <h2 class="titel-h">Einstellungen</h2>
+    <fieldset>
+      <legend>Bilder erzeugen über</legend>
+      <label class="check"><input type="radio" name="modus" value="app"> <span><b>Gemini-App</b> – mit deinem Gemini-Abo, ohne Zusatzkosten. Prompt kopieren, in Gemini einfügen, Bild hochladen.</span></label>
+      <label class="check"><input type="radio" name="modus" value="api"> <span><b>Gemini-API</b> – automatisch per Knopfdruck. Braucht einen API-Schlüssel mit aktivierter Abrechnung.</span></label>
+    </fieldset>
     <fieldset>
       <legend>Gemini</legend>
       <label class="feld" for="key">API-Schlüssel (aus Google AI Studio)</label>
@@ -269,38 +278,44 @@ function formulareBauen() {
       <label class="feld" for="text${i}">Text (Leerzeile = neuer Absatz)</label>
       <textarea id="text${i}" data-i="${i}" data-k="text" placeholder="Heute Nacht habe ich …">${esc(b.text)}</textarea>
       <div class="warnung" id="warnung${i}" role="status"></div>
-      <div class="ki">
-        <label class="feld" for="idee${i}">Bildidee für Gemini <span class="leise-text">– leer lassen, dann schreibt Gemini sie aus deinem Brief</span></label>
-        <textarea class="idee" id="idee${i}" data-i="${i}" data-k="idee" placeholder="z. B. Flocke sitzt auf der Keksdose und knabbert an einem Zimtstern">${esc(b.idee)}</textarea>
-        <div class="zeile" style="margin-top:8px">
-          <button class="btn ki-btn" data-ki="bild" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ Bild erzeugen</button>
-          ${b.ausmalAn ? `<button class="btn ki-btn" data-ki="ausmal" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ Ausmalbild</button>` : ''}
-          <button class="btn leise" data-ki="idee" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Idee neu schreiben</button>
-        </div>
-        <div class="zeile app-weg">
-          <span class="leise-text">Ohne API, mit deinem Gemini-Abo in der Gemini-App:</span>
-          <button class="btn leise" data-prompt="bild" data-i="${i}">Bild-Prompt kopieren</button>
-          ${b.ausmalAn ? `<button class="btn leise" data-prompt="ausmal" data-i="${i}">Ausmal-Prompt kopieren</button>` : ''}
-        </div>
-        <div class="ki-status ${kiLaeuft[i] ? 'laeuft' : ''}" id="kistatus${i}" role="status">${esc(kiStatus[i])}</div>
-      </div>
-      <label class="feld">Bild für die Vorderseite (wird hochkant zugeschnitten)</label>
-      <div class="zeile">
-        ${b.bild ? `<img class="vorschaubild" src="${b.bild}" alt="">` : ''}
-        <label class="btn">${b.bild ? 'Anderes Bild' : 'Bild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="bild"></label>
-        ${b.bild ? `<button class="btn leise" data-i="${i}" data-weg="bild">entfernen</button>` : ''}
-        ${b.bildVorher ? `<button class="btn leise" data-i="${i}" data-zurueck="bild">↶ vorheriges</button>` : ''}
-      </div>
+      ${bildBereich(b, i, 'bild')}
       <label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
-      ${b.ausmalAn ? `
-      <div class="zeile">
-        ${b.ausmalbild ? `<img class="vorschaubild quer" src="${b.ausmalbild}" alt="">` : ''}
-        <label class="btn">${b.ausmalbild ? 'Anderes Ausmalbild' : 'Ausmalbild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="ausmalbild"></label>
-        ${b.ausmalbild ? `<button class="btn leise" data-i="${i}" data-weg="ausmalbild">entfernen</button>` : ''}
-        ${b.ausmalbildVorher ? `<button class="btn leise" data-i="${i}" data-zurueck="ausmalbild">↶ vorheriges</button>` : ''}
-      </div>` : ''}
+      ${b.ausmalAn ? bildBereich(b, i, 'ausmalbild') : ''}
+      <div class="ki-status ${kiLaeuft[i] ? 'laeuft' : ''}" id="kistatus${i}" role="status">${esc(kiStatus[i])}</div>
       <div class="zeile" style="margin-top:12px"><button class="btn leise" data-neu="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Neuer Brief (der jetzige kommt ins Archiv)</button></div>
     </fieldset>`).join('');
+}
+
+// Bildbereich: Weg über die Gemini-App (Schritt für Schritt) oder über die API (✨-Knöpfe)
+function bildBereich(b, i, feld) {
+  const ausmal = feld === 'ausmalbild', bild = b[feld], app = einst.modus !== 'api';
+  const hochladen = `
+    <div class="zeile">
+      ${bild ? `<img class="vorschaubild ${ausmal ? 'quer' : ''}" src="${bild}" alt="">` : ''}
+      <label class="btn ${app && !bild ? 'ki-btn' : ''}">${app ? '3 · ' : ''}${bild ? 'Anderes Bild hochladen' : 'Bild hochladen'}<input type="file" accept="image/*" data-i="${i}" data-bild="${feld}"></label>
+      ${navigator.clipboard?.read ? `<button class="btn leise" data-einfuegen="${feld}" data-i="${i}">aus Zwischenablage</button>` : ''}
+      ${bild ? `<button class="btn leise" data-i="${i}" data-weg="${feld}">entfernen</button>` : ''}
+      ${b[feld + 'Vorher'] ? `<button class="btn leise" data-i="${i}" data-zurueck="${feld}">↶ vorheriges</button>` : ''}
+    </div>`;
+  if (app) return `
+    <div class="ki">
+      <div class="abschnitt">${ausmal ? 'Ausmalbild (Rückseite)' : 'Bild (Vorderseite)'}</div>
+      <a class="btn ki-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener" data-prompt="${ausmal ? 'ausmal' : 'bild'}" data-i="${i}">1 · Prompt kopieren &amp; Gemini öffnen</a>
+      <p class="schritt">2 · In Gemini ${ausmal ? '<b>im selben Chat wie das Bild</b> ' : ''}ins Eingabefeld tippen, <b>Einfügen</b>, absenden. Fertiges Bild <b>herunterladen</b>.</p>
+      ${hochladen}
+    </div>`;
+  return `
+    <div class="ki">
+      <div class="abschnitt">${ausmal ? 'Ausmalbild (Rückseite)' : 'Bild (Vorderseite)'}</div>
+      ${ausmal ? '' : `
+      <label class="feld" for="idee${i}">Bildidee <span class="leise-text">– leer lassen, dann schreibt Gemini sie aus deinem Brief</span></label>
+      <textarea class="idee" id="idee${i}" data-i="${i}" data-k="idee" placeholder="z. B. Flocke sitzt auf der Keksdose und knabbert an einem Zimtstern">${esc(b.idee)}</textarea>`}
+      <div class="zeile" style="margin-top:8px">
+        <button class="btn ki-btn" data-ki="${ausmal ? 'ausmal' : 'bild'}" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>✨ ${ausmal ? 'Ausmalbild' : 'Bild'} erzeugen</button>
+        ${ausmal ? '' : `<button class="btn leise" data-ki="idee" data-i="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Idee neu schreiben</button>`}
+      </div>
+      ${hochladen}
+    </div>`;
 }
 
 const form = $('#formulare');
@@ -317,11 +332,13 @@ form.addEventListener('change', async e => {
   speichern(); formulareBauen(); vorschauPlanen();
 });
 form.addEventListener('click', async e => {
+  const link = e.target.closest('a[data-prompt]');
+  if (link) { promptKopieren(+link.dataset.i, link.dataset.prompt); return; } // Link öffnet Gemini im neuen Tab
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.einfuegen) { einfuegen(+t.dataset.i, t.dataset.einfuegen); return; }
   if (t.dataset.weg) { const b = briefe[+t.dataset.i], k = t.dataset.weg; b[k + 'Vorher'] = b[k]; b[k] = null; speichern(); formulareBauen(); vorschauPlanen(); }
   if (t.dataset.zurueck) { const b = briefe[+t.dataset.i], k = t.dataset.zurueck; [b[k], b[k + 'Vorher']] = [b[k + 'Vorher'], b[k]]; speichern(); formulareBauen(); vorschauPlanen(); }
   if (t.dataset.ki) kiAktion(+t.dataset.i, t.dataset.ki);
-  if (t.dataset.prompt) promptKopieren(+t.dataset.i, t.dataset.prompt);
   if (t.dataset.neu !== undefined) {
     const i = +t.dataset.neu;
     if (hatInhalt(briefe[i])) await archivieren([briefe[i]]);
@@ -632,7 +649,7 @@ const STANDARD = {
   bildModell: 'gemini-3.1-flash-image',
   textModell: 'gemini-flash-latest',
   flocke: 'ein kleiner, freundlicher Wichtel namens Flocke mit langer roter Zipfelmütze mit weißem Bommel, flauschigem weißem Bart, runder rosiger Nase, moosgrünem Kittel und kleinen braunen Stiefeln',
-  bildListe: [], textListe: []
+  bildListe: [], textListe: [], modus: 'app'
 };
 const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
 const STIL_AUSMAL = 'Black-and-white colouring page for children aged 4 to 8: clean, thick black outlines on a pure white background, no shading, no grey, no colour, large simple areas that are easy to colour in.';
@@ -747,16 +764,29 @@ async function kiAktion(i, art) {
 // Prompt für die Gemini-App (nutzt das Gemini-Abo statt der API)
 function appPrompt(b, art) {
   const szene = b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtels Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
-  if (art === 'ausmal') return `Mach aus dem angehängten Bild eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren. ${STIL_AUSMAL} Keine Schrift im Bild.\n\n(Ohne Bild: Hauptfigur: ${einst.flocke}. ${szene})`;
-  return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
+  if (art === 'ausmal') return `Mach aus dem Bild, das du gerade gemalt hast, eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.`;
+  return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}. Falls es in diesem Chat schon Bilder von Flocke gibt, soll Flocke genauso aussehen.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
 }
 async function promptKopieren(i, art) {
   const text = appPrompt(briefe[i], art);
   const hinweis = art === 'ausmal'
-    ? 'Ausmal-Prompt kopiert. In der Gemini-App das fertige Bild anhängen, Text einfügen, Ergebnis speichern und hier mit „Ausmalbild wählen“ hochladen.'
-    : 'Bild-Prompt kopiert. In der Gemini-App einfügen, Bild speichern und hier mit „Bild wählen“ hochladen.';
+    ? 'Ausmal-Prompt ist kopiert. In Gemini im selben Chat einfügen, Ausmalbild herunterladen, dann hier „Bild hochladen“.'
+    : 'Bild-Prompt ist kopiert. In Gemini einfügen, Bild herunterladen, dann hier „Bild hochladen“.';
   try { await navigator.clipboard.writeText(text); kiMelden(i, hinweis); }
   catch { kiMelden(i, 'Kopieren hat nicht geklappt – bitte diesen Text markieren und kopieren:\n\n' + text); }
+}
+
+// Bild aus der Zwischenablage (z. B. in Gemini „Bild kopieren“)
+async function einfuegen(i, feld) {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const typ = item.types.find(t => t.startsWith('image/'));
+      if (!typ) continue;
+      const b = briefe[i]; b[feld + 'Vorher'] = b[feld]; b[feld] = await bildVerkleinern(await item.getType(typ));
+      speichern(); formulareBauen(); vorschauPlanen(); return;
+    }
+    melden('In der Zwischenablage ist kein Bild.');
+  } catch { melden('Zwischenablage nicht lesbar – bitte „Bild hochladen“ nutzen.'); }
 }
 
 /* ================= Einstellungen ================= */
@@ -764,7 +794,9 @@ const waehle = (liste, muster) => {
   for (const m of muster) { const t = liste.filter(n => m.test(n)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })); if (t.length) return t[0]; }
   return '';
 };
+document.querySelectorAll('input[name=modus]').forEach(r => r.addEventListener('change', () => { einst.modus = r.value; einstSpeichern(); formulareBauen(); }));
 function einstellungenZeigen() {
+  document.querySelectorAll('input[name=modus]').forEach(r => { r.checked = r.value === (einst.modus === 'api' ? 'api' : 'app'); });
   $('#key').value = schluessel.lesen();
   for (const [id, liste, wert] of [['#bildmodell', einst.bildListe, einst.bildModell], ['#textmodell', einst.textListe, einst.textModell]]) {
     const namen = [...new Set([wert, ...(liste || [])])];

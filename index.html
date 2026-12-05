@@ -50,8 +50,8 @@ body:is([data-ansicht="schreiben"], [data-ansicht="vorschau"]) :is(#archiv, #ein
 }
 @media (max-width: 600px) {
   .kopf { gap: 0; padding-bottom: 4px; }
-  .kopf h1 { font-size: 24px; flex: 1; }
-  .reiter { width: 100%; margin: 0; }
+  .kopf h1 { font-size: 24px; flex: 1 1 auto; white-space: nowrap; }
+  .reiter { flex: 0 0 100%; width: 100%; margin: 0; }
   .reiter button { flex: 1; padding: 6px 4px; }
   #einstellungen .zwei { grid-template-columns: 1fr; }
 }

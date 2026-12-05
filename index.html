@@ -240,7 +240,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const heute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Dein Wichtel Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
+const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Deine Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
 const hatInhalt = b => !!(b.text.trim() || b.anrede.trim() || b.bild || b.ausmalbild);
 const datumLang = iso => { const [y, m, d] = (iso || '').split('-').map(Number); if (!y) return ''; return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
 function melden(text) { const m = $('#meldung'); m.textContent = text; m.classList.add('zeigen'); clearTimeout(melden.t); melden.t = setTimeout(() => m.classList.remove('zeigen'), 2600); }
@@ -665,13 +665,14 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const STANDARD = {
   bildModell: 'gemini-3.1-flash-image',
   textModell: 'gemini-flash-latest',
-  flocke: 'ein kleiner, freundlicher Wichtel namens Flocke mit langer roter Zipfelmütze mit weißem Bommel, flauschigem weißem Bart, runder rosiger Nase, moosgrünem Kittel und kleinen braunen Stiefeln',
+  flocke: 'ein junges, fröhliches Wichtelmädchen namens Flocke, etwa so groß wie eine Teetasse, mit kindlichem Gesicht, rosigen Wangen und ein paar Sommersprossen, zwei rotblonden geflochtenen Zöpfen, langer roter Zipfelmütze mit weißem Bommel, moosgrünem Kleid mit weißem Kragen, gestreiften Strumpfhosen und kleinen braunen Stiefeln. Kein Bart, kein Mann, kein alter Wichtel',
   bildListe: [], textListe: [], modus: 'app'
 };
 const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
 const STIL_AUSMAL = 'Black-and-white colouring page for children aged 4 to 8: clean, thick black outlines on a pure white background, no shading, no grey, no colour, large simple areas that are easy to colour in.';
 const jsonLesen = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let einst = { ...STANDARD, ...(jsonLesen('flocke-einstellungen') || {}) };
+if (einst.flocke === 'ein kleiner, freundlicher Wichtel namens Flocke mit langer roter Zipfelmütze mit weißem Bommel, flauschigem weißem Bart, runder rosiger Nase, moosgrünem Kittel und kleinen braunen Stiefeln') { einst.flocke = STANDARD.flocke; try { localStorage.setItem('flocke-einstellungen', JSON.stringify(einst)); } catch {} }
 function einstSpeichern() { try { localStorage.setItem('flocke-einstellungen', JSON.stringify(einst)); } catch {} }
 const schluessel = {
   lesen() { try { return localStorage.getItem('flocke-gemini-key') || ''; } catch { return ''; } },
@@ -710,10 +711,10 @@ const blockGrund = j => { const g = j.promptFeedback?.blockReason || j.candidate
 const bildTeil = dataUrl => { const [kopf, daten] = dataUrl.split(','); return { inlineData: { mimeType: kopf.slice(5).split(';')[0], data: daten } }; };
 
 async function ideeSchreiben(b) {
-  const anweisung = `Du hilfst Eltern, Wichtelbriefe für ihre Kinder zu illustrieren. Unten steht ein Brief des Wichtels Flocke.
+  const anweisung = `Du hilfst Eltern, Wichtelbriefe für ihre Kinder zu illustrieren. Unten steht ein Brief des Wichtelmädchens Flocke.
 Beschreibe EINE einfache, gemütliche Szene, die zum Brief passt und sich als Bilderbuch-Illustration im Hochformat eignet.
 Flocke sieht so aus: ${einst.flocke}.
-Regeln: 2 bis 3 Sätze auf Deutsch. Konkreter Ort und konkrete Gegenstände aus dem Brief. Flocke ist die Hauptfigur. Kinder höchstens klein und von hinten. Keine Schrift im Bild. Antworte nur mit der Szenenbeschreibung.
+Regeln: 2 bis 3 Sätze auf Deutsch. Konkreter Ort und konkrete Gegenstände aus dem Brief. Flocke ist die Hauptfigur – ein junges Mädchen, kein Mann. Kinder höchstens klein und von hinten. Keine Schrift im Bild. Antworte nur mit der Szenenbeschreibung.
 
 Brief:
 ${b.anrede}
@@ -780,7 +781,7 @@ async function kiAktion(i, art) {
 
 // Prompt für die Gemini-App (nutzt das Gemini-Abo statt der API)
 function appPrompt(b, art) {
-  const szene = b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtels Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
+  const szene = b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtelmädchens Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
   if (art === 'ausmal') return `Mach aus dem Bild, das du gerade gemalt hast, eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.`;
   return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}. Falls es in diesem Chat schon Bilder von Flocke gibt, soll Flocke genauso aussehen.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
 }
@@ -1083,6 +1084,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 (async () => {
   await syncMetaLaden();
   briefe = await startdaten();
+  for (const b of briefe) if (b.gruss === 'Dein Wichtel Flocke') b.gruss = 'Deine Flocke';
   signaturenMerken();
   if (!syncMeta.entwurfIds.length) syncMeta.entwurfIds = briefe.map(b => b.id);
   try { referenz = (await speicher.lesen('referenz')) || null; } catch {}

@@ -1,0 +1,6 @@
+# Lokale Entwürfe und Pakete – nicht veröffentlichen
+stil-muster.html
+wichtelbriefe.html
+*.zip
+*.json
+!manifest.webmanifest

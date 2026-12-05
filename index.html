@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3362c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flocke">
+<title>Briefe von Flocke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23b3362c'/%3E%3Cpath d='M12 4v16M5 8l14 8M5 16l14-8' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="lib/jspdf.umd.min.js" defer></script>
+<style>
+/* Schrift „Caveat“ liegt im Projekt (fonts/), damit Vorschau und PDF überall gleich aussehen */
+@font-face { font-family: 'Caveat'; font-weight: 500; font-display: swap; src: url(fonts/caveat-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Caveat'; font-weight: 700; font-display: swap; src: url(fonts/caveat-latin-700-normal.woff2) format('woff2'); }
+:root { --rot: #b3362c; --rot-d: #962a22; --tinte: #5a2e1f; --papier: #fffaf2; --rand: #e6dccd; --grau: #6d655b; --grund: #f3eee6; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--grund); color: #2b2420; }
+
+/* Kopfzeile mit Reitern */
+.kopf { position: sticky; top: 0; z-index: 10; background: var(--rot); color: #fff; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.kopf h1 { font-family: 'Caveat', cursive; font-weight: 700; font-size: 30px; margin: 0; line-height: 1.1; }
+.reiter { display: flex; gap: 4px; margin-left: auto; }
+.reiter button { background: transparent; color: #fff; border: 0; font: inherit; font-size: 15px; padding: 8px 14px; min-height: 44px; border-radius: 8px; cursor: pointer; }
+.reiter button[aria-selected="true"] { background: rgba(255,255,255,.22); font-weight: 600; }
+.reiter button:focus-visible { outline: 2px solid #fff; }
+
+/* Ansichten */
+main { display: grid; grid-template-columns: 420px minmax(0, 1fr); align-items: start; }
+.ansicht { padding: 18px max(16px, env(safe-area-inset-right)) 100px max(16px, env(safe-area-inset-left)); }
+#schreiben { background: #fff; border-right: 1px solid var(--rand); min-height: calc(100vh - 56px); }
+#vorschau { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#archiv { grid-column: 1 / -1; max-width: 1100px; width: 100%; margin: 0 auto; }
+body[data-ansicht="archiv"] #schreiben, body[data-ansicht="archiv"] #vorschau { display: none; }
+body:not([data-ansicht="archiv"]) #archiv { display: none; }
+@media (min-width: 901px) { .reiter [data-ziel="vorschau"] { display: none; } #vorschau { position: sticky; top: 56px; max-height: calc(100vh - 56px); overflow-y: auto; } }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  #schreiben { border-right: 0; min-height: 0; }
+  body[data-ansicht="schreiben"] #vorschau, body[data-ansicht="vorschau"] #schreiben { display: none; }
+  .kopf h1 { font-size: 26px; }
+}
+@media (max-width: 600px) {
+  .kopf { gap: 0; padding-bottom: 4px; }
+  .kopf h1 { font-size: 24px; width: 100%; }
+  .reiter { width: 100%; margin: 0; }
+  .reiter button { flex: 1; padding: 6px 4px; }
+}
+
+/* Formular */
+fieldset { border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 18px; background: var(--papier); }
+legend { font-weight: 600; padding: 0 6px; color: var(--rot); }
+label.feld { display: block; font-size: 13px; color: var(--grau); margin: 12px 0 4px; }
+input[type=text], input[type=date], textarea { width: 100%; font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid #d6ccbd; border-radius: 8px; background: #fff; color: inherit; }
+textarea { min-height: 170px; resize: vertical; line-height: 1.45; }
+input:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 2px solid var(--rot); outline-offset: 1px; }
+.zeile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.zwei { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.btn { font: inherit; font-size: 14px; padding: 9px 14px; min-height: 44px; border-radius: 8px; border: 1px solid #cfc3b2; background: #fff; color: #2b2420; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: #f7f1e8; }
+.btn.haupt { background: var(--rot); border-color: var(--rot); color: #fff; font-weight: 600; font-size: 16px; justify-content: center; }
+.btn.haupt:hover { background: var(--rot-d); }
+.btn.haupt:disabled { opacity: .6; cursor: wait; }
+.btn.leise { border-color: transparent; background: transparent; color: var(--grau); padding-inline: 8px; }
+.btn input[type=file] { display: none; }
+.vorschaubild { width: 54px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--rand); background: #fff; }
+.vorschaubild.quer { width: 84px; height: 56px; object-fit: contain; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 15px; min-height: 44px; }
+.check input { width: 20px; height: 20px; accent-color: var(--rot); }
+.aktion { position: sticky; bottom: 0; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #fff 30%); }
+.aktion .btn.haupt { width: 100%; }
+.hinweis { font-size: 13.5px; color: #4c443b; background: #f6efe4; border-radius: 10px; padding: 10px 12px; line-height: 1.5; }
+
+/* Vorschau */
+.seitenlabel { font-size: 13px; color: var(--grau); margin-top: 6px; }
+canvas.blatt { width: min(100%, 560px); aspect-ratio: 210 / 297; background: #fff; box-shadow: 0 3px 14px rgba(0,0,0,.14); display: block; }
+#vorschau .aktion { width: min(100%, 560px); background: none; position: static; }
+.warnung { margin-top: 10px; font-size: 14px; color: #8a3b00; background: #fff1dc; border-radius: 8px; padding: 8px 10px; }
+.warnung:empty { display: none; }
+
+/* Ergebnis-Dialog nach PDF */
+#ergebnis { position: fixed; inset: auto 0 0 0; z-index: 20; background: #fff; border-top: 3px solid var(--rot); box-shadow: 0 -4px 20px rgba(0,0,0,.15);
+  padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: none; }
+#ergebnis.offen { display: block; }
+#ergebnis .innen { max-width: 640px; margin: 0 auto; }
+#ergebnis h2 { font-family: 'Caveat', cursive; color: var(--rot); font-size: 28px; margin: 0 0 4px; }
+#ergebnis p { margin: 0 0 12px; font-size: 14px; color: #4c443b; }
+#ergebnis a.btn { text-decoration: none; }
+
+/* Archiv */
+.archiv-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.archiv-kopf h2 { font-family: 'Caveat', cursive; color: var(--rot); font-size: 34px; margin: 0 auto 0 0; }
+.karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; }
+.karte { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 66px minmax(0,1fr); gap: 12px; }
+.karte img, .karte .ohne { width: 66px; height: 88px; object-fit: cover; border-radius: 6px; background: linear-gradient(160deg, #ffe1b8, #f6c3a6); }
+.karte .datum { font-size: 13px; color: var(--grau); }
+.karte .titel { font-family: 'Caveat', cursive; font-size: 22px; color: var(--rot); line-height: 1.1; margin: 2px 0; }
+.karte .auszug { font-size: 14px; color: #4c443b; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.karte .zeile { grid-column: 1 / -1; gap: 6px; }
+.karte .btn { font-size: 13px; padding: 6px 10px; min-height: 40px; }
+.leer-hinweis { text-align: center; color: var(--grau); padding: 40px 10px; font-size: 15px; }
+#meldung { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2b2420; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#meldung.zeigen { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #meldung { transition: none; } }
+</style>
+</head>
+<body data-ansicht="schreiben">
+<header class="kopf">
+  <h1>Briefe von Flocke</h1>
+  <nav class="reiter" role="tablist">
+    <button role="tab" data-ziel="schreiben" aria-selected="true">Schreiben</button>
+    <button role="tab" data-ziel="vorschau" aria-selected="false">Vorschau</button>
+    <button role="tab" data-ziel="archiv" aria-selected="false">Archiv</button>
+  </nav>
+</header>
+
+<main>
+  <section class="ansicht" id="schreiben">
+    <div id="formulare"></div>
+    <div class="hinweis">Beim Erstellen des PDFs landen beide Briefe automatisch im Archiv. Drucken: <b>beidseitig, lange Kante</b>, <b>tatsächliche Größe / 100 %</b>. Danach an der gestrichelten Linie in der Mitte schneiden.</div>
+    <div class="aktion"><button class="btn haupt" data-pdf>PDF erstellen</button></div>
+  </section>
+
+  <section class="ansicht" id="vorschau">
+    <div class="seitenlabel">Seite 1 · Vorderseite</div>
+    <canvas class="blatt" id="cv-vorne" aria-label="Vorschau Vorderseite"></canvas>
+    <div class="seitenlabel" id="label-hinten">Seite 2 · Rückseite mit Ausmalbildern</div>
+    <canvas class="blatt" id="cv-hinten" aria-label="Vorschau Rückseite"></canvas>
+    <div class="aktion"><button class="btn haupt" data-pdf>PDF erstellen</button></div>
+  </section>
+
+  <section class="ansicht" id="archiv">
+    <div class="archiv-kopf">
+      <h2>Archiv</h2>
+      <button class="btn" id="exportieren">Archiv sichern (Datei)</button>
+      <label class="btn">Archiv laden (Datei)<input type="file" id="importieren" accept=".json,application/json"></label>
+    </div>
+    <p class="hinweis">Das Archiv liegt in diesem Browser auf diesem Gerät. Um Briefe aufs andere Gerät zu bringen: hier „Archiv sichern“, die Datei z. B. in iCloud oder Google Drive ablegen und auf dem anderen Gerät mit „Archiv laden“ einlesen. Bereits vorhandene Briefe werden dabei nicht doppelt angelegt.</p>
+    <div class="karten" id="karten"></div>
+  </section>
+</main>
+
+<div id="ergebnis" role="dialog" aria-labelledby="ergebnis-titel">
+  <div class="innen">
+    <h2 id="ergebnis-titel">Das PDF ist fertig</h2>
+    <p id="ergebnis-text"></p>
+    <div class="zeile">
+      <a class="btn haupt" id="pdf-oeffnen" target="_blank" rel="noopener">PDF öffnen</a>
+      <button class="btn" id="pdf-teilen">Speichern / Teilen</button>
+      <button class="btn leise" id="ergebnis-zu">Schließen</button>
+    </div>
+  </div>
+</div>
+<div id="meldung" role="status" aria-live="polite"></div>
+
+<script>
+{
+/* ================= Grundlagen ================= */
+const ROT = '#b3362c', TINTE = '#5a2e1f';
+const SCHNEE_PFAD = 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 10l3.4-1-.9-3.4M21 14l-3.4 1 .9 3.4M3 14l3.4 1-.9 3.4M21 10l-3.4-1 .9-3.4';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const heute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const LEER = () => ({ id: neueId(), datum: heute(), anrede: '', text: '', gruss: 'Dein Wichtel Flocke', bild: null, ausmalAn: true, ausmalbild: null });
+const hatInhalt = b => !!(b.text.trim() || b.anrede.trim() || b.bild || b.ausmalbild);
+const datumLang = iso => { const [y, m, d] = (iso || '').split('-').map(Number); if (!y) return ''; return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
+function melden(text) { const m = $('#meldung'); m.textContent = text; m.classList.add('zeigen'); clearTimeout(melden.t); melden.t = setTimeout(() => m.classList.remove('zeigen'), 2600); }
+
+/* ================= Speicher: IndexedDB (fällt notfalls auf „nur im Speicher“ zurück) ================= */
+const speicher = (() => {
+  let offen;
+  const oeffnen = () => offen ||= new Promise((ok, fehler) => {
+    const r = indexedDB.open('flocke', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('archiv', { keyPath: 'id' }); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => fehler(r.error);
+  });
+  const tx = async (store, modus, fn) => { const db = await oeffnen(); return new Promise((ok, fehler) => {
+    const t = db.transaction(store, modus); const req = fn(t.objectStore(store));
+    t.oncomplete = () => ok(req?.result); t.onerror = () => fehler(t.error); }); };
+  return {
+    lesen: k => tx('kv', 'readonly', s => s.get(k)),
+    schreiben: (k, v) => tx('kv', 'readwrite', s => s.put(v, k)),
+    alle: () => tx('archiv', 'readonly', s => s.getAll()),
+    ablegen: b => tx('archiv', 'readwrite', s => s.put(b)),
+    loeschen: id => tx('archiv', 'readwrite', s => s.delete(id)),
+  };
+})();
+
+let briefe = [LEER(), LEER()];
+let speicherTimer;
+function speichern() { clearTimeout(speicherTimer); speicherTimer = setTimeout(() => speicher.schreiben('entwurf', briefe).catch(e => console.warn('Speichern fehlgeschlagen', e)), 300); }
+
+async function startdaten() {
+  try { const e = await speicher.lesen('entwurf'); if (Array.isArray(e) && e.length === 2) return e; } catch (e) { console.warn(e); }
+  try { // Übernahme aus der ersten Version (localStorage)
+    const alt = JSON.parse(localStorage.getItem('wichtelbriefe-flocke-v1'));
+    if (Array.isArray(alt) && alt.length === 2) return alt.map(b => ({ ...LEER(), ...b }));
+  } catch {}
+  return [
+    { ...LEER(), anrede: 'Ihr Lieben,', text: 'heute Nacht habe ich in eurer Küche ein paar Kekskrümel gefunden – mmmh, Zimtsterne! Ich habe nur einen ganz kleinen genascht. Versprochen!\n\nMorgen bekomme ich Besuch von meinem Cousin Fridolin. Er kommt extra aus dem Wald und bringt Tannenzapfen mit.' },
+    { ...LEER(), anrede: 'Hallo ihr zwei,', text: 'brrr, war das kalt heute Nacht! Ich habe mich in eure Sockenschublade gekuschelt. Die gestreiften Socken sind am gemütlichsten.\n\nKönnt ihr mir heute Abend eine Nuss hinlegen?' }
+  ];
+}
+
+/* ================= Formular ================= */
+function formulareBauen() {
+  $('#formulare').innerHTML = briefe.map((b, i) => `
+    <fieldset>
+      <legend>Brief ${i + 1} · ${i === 0 ? 'obere' : 'untere'} Hälfte</legend>
+      <div class="zwei">
+        <div><label class="feld" for="datum${i}">Datum</label><input type="date" id="datum${i}" data-i="${i}" data-k="datum" value="${esc(b.datum)}"></div>
+        <div><label class="feld" for="gruss${i}">Gruß</label><input type="text" id="gruss${i}" data-i="${i}" data-k="gruss" value="${esc(b.gruss)}"></div>
+      </div>
+      <label class="feld" for="anrede${i}">Anrede</label>
+      <input type="text" id="anrede${i}" data-i="${i}" data-k="anrede" value="${esc(b.anrede)}" placeholder="Liebe Lena,">
+      <label class="feld" for="text${i}">Text (Leerzeile = neuer Absatz)</label>
+      <textarea id="text${i}" data-i="${i}" data-k="text" placeholder="Heute Nacht habe ich …">${esc(b.text)}</textarea>
+      <div class="warnung" id="warnung${i}" role="status"></div>
+      <label class="feld">Bild für die Vorderseite (wird hochkant zugeschnitten)</label>
+      <div class="zeile">
+        ${b.bild ? `<img class="vorschaubild" src="${b.bild}" alt="">` : ''}
+        <label class="btn">${b.bild ? 'Anderes Bild' : 'Bild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="bild"></label>
+        ${b.bild ? `<button class="btn leise" data-i="${i}" data-weg="bild">entfernen</button>` : ''}
+      </div>
+      <label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
+      ${b.ausmalAn ? `
+      <div class="zeile">
+        ${b.ausmalbild ? `<img class="vorschaubild quer" src="${b.ausmalbild}" alt="">` : ''}
+        <label class="btn">${b.ausmalbild ? 'Anderes Ausmalbild' : 'Ausmalbild wählen'}<input type="file" accept="image/*" data-i="${i}" data-bild="ausmalbild"></label>
+        ${b.ausmalbild ? `<button class="btn leise" data-i="${i}" data-weg="ausmalbild">entfernen</button>` : ''}
+      </div>` : ''}
+      <div class="zeile" style="margin-top:12px"><button class="btn leise" data-neu="${i}">Neuer Brief (der jetzige kommt ins Archiv)</button></div>
+    </fieldset>`).join('');
+}
+
+const form = $('#formulare');
+form.addEventListener('input', e => {
+  const t = e.target, k = t.dataset.k; if (!k) return;
+  briefe[+t.dataset.i][k] = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.type === 'checkbox') formulareBauen();
+  speichern(); vorschauPlanen();
+});
+form.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset.bild || !t.files?.[0]) return;
+  try { briefe[+t.dataset.i][t.dataset.bild] = await bildVerkleinern(t.files[0]); }
+  catch { melden('Dieses Bild konnte nicht gelesen werden.'); return; }
+  speichern(); formulareBauen(); vorschauPlanen();
+});
+form.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.weg) { briefe[+t.dataset.i][t.dataset.weg] = null; speichern(); formulareBauen(); vorschauPlanen(); }
+  if (t.dataset.neu !== undefined) {
+    const i = +t.dataset.neu;
+    if (hatInhalt(briefe[i])) await archivieren([briefe[i]]);
+    briefe[i] = LEER(); speichern(); formulareBauen(); vorschauPlanen();
+    melden(`Brief ${i + 1} ist leer – der alte liegt im Archiv.`);
+  }
+});
+
+// Bilder auf max. 1800 px verkleinern (genug für 300 dpi auf der Bildhälfte)
+function bildVerkleinern(datei, max = 1800) {
+  return new Promise((ok, fehler) => {
+    const img = new Image();
+    img.onload = () => {
+      const f = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = fehler; img.src = URL.createObjectURL(datei);
+  });
+}
+
+/* ================= Zeichnen (eine Engine für Vorschau und PDF) ================= */
+// Alle Maße in Millimetern; k = Pixel pro Millimeter.
+const bildCache = new Map();
+function bildLaden(src) {
+  if (!src) return Promise.resolve(null);
+  if (!bildCache.has(src)) bildCache.set(src, new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }));
+  return bildCache.get(src);
+}
+function rundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function schneeflocke(c, cx, cy, groesse, farbe) {
+  c.save(); c.translate(cx - groesse / 2, cy - groesse / 2); c.scale(groesse / 24, groesse / 24);
+  c.strokeStyle = farbe; c.lineWidth = 1.7; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(SCHNEE_PFAD)); c.restore();
+}
+function fleck(c, x, y, r, farbe) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, farbe); g.addColorStop(1, farbe.replace(/[\d.]+\)$/, '0)'));
+  c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+// Bild formatfüllend zuschneiden, Ecken runden und Ränder weich auslaufen lassen (Aquarell-Look)
+function weichesBild(img, w, h, weich, radius) {
+  const cv = document.createElement('canvas'); cv.width = Math.round(w); cv.height = Math.round(h);
+  const c = cv.getContext('2d');
+  rundRect(c, 0, 0, w, h, radius); c.clip();
+  if (img) {
+    const f = Math.max(w / img.width, h / img.height), iw = img.width * f, ih = img.height * f;
+    c.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+  } else {
+    const g = c.createRadialGradient(w * .3, h * .25, 0, w * .3, h * .25, h); g.addColorStop(0, '#ffe1b8'); g.addColorStop(.55, '#f6c3a6'); g.addColorStop(1, '#c7cfe0');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(90,46,31,.55)'; c.font = `500 ${h * .055}px Caveat, cursive`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('Hier kommt das Bild hin', w / 2, h / 2);
+  }
+  c.globalCompositeOperation = 'destination-in';
+  for (const [x1, y1] of [[w, 0], [0, h]]) {
+    const g = c.createLinearGradient(0, 0, x1, y1), laenge = x1 || y1;
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(weich / laenge, '#000'); g.addColorStop(1 - weich / laenge, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  }
+  return cv;
+}
+function umbrechen(c, text, breite) {
+  const zeilen = []; let z = '';
+  for (const wort of text.split(/ +/)) {
+    const versuch = z ? z + ' ' + wort : wort;
+    if (c.measureText(versuch).width <= breite) { z = versuch; continue; }
+    if (z) zeilen.push(z);
+    z = wort;
+    while (c.measureText(z).width > breite && z.length > 1) { // sehr lange Wörter hart trennen
+      let n = z.length; while (n > 1 && c.measureText(z.slice(0, n)).width > breite) n--;
+      zeilen.push(z.slice(0, n)); z = z.slice(n);
+    }
+  }
+  zeilen.push(z); return zeilen;
+}
+// Text setzen: Schriftgröße so wählen, dass alles in das Feld passt
+function textSatz(c, b, breite, fs) {
+  const teile = []; let h = 0;
+  if (b.anrede.trim()) {
+    const g = fs * 1.22; c.font = `700 ${g}px Caveat, cursive`;
+    for (const t of umbrechen(c, b.anrede.trim(), breite)) { teile.push({ t, font: c.font, farbe: ROT, y: h, lh: g * 1.15 }); h += g * 1.15; }
+    h += fs * .25;
+  }
+  c.font = `500 ${fs}px Caveat, cursive`;
+  for (const absatz of b.text.replace(/\s+$/, '').split('\n')) {
+    const zeilen = absatz.trim() ? umbrechen(c, absatz.trim(), breite) : [''];
+    for (const t of zeilen) { teile.push({ t, font: c.font, farbe: TINTE, y: h, lh: fs * 1.22 }); h += fs * 1.22; }
+  }
+  const grussH = b.gruss.trim() ? fs * 1.22 * 1.2 + fs * .4 : 0;
+  return { teile, hoehe: h + grussH, grussH, fs };
+}
+async function briefZeichnen(c, b, y0, k) {
+  const m = v => v * k;
+  c.save(); c.beginPath(); c.rect(0, m(y0), m(210), m(148.5)); c.clip();
+  fleck(c, m(210), m(y0), m(40), 'rgba(214,120,96,.16)');
+  fleck(c, m(132), m(y0 + 148.5), m(36), 'rgba(63,122,85,.13)');
+  // Bildhälfte
+  c.drawImage(weichesBild(await bildLaden(b.bild), m(96), m(130.5), m(3.5), m(3)), m(9), m(y0 + 9));
+  // Textfeld mit gestricheltem Rahmen
+  const tx = 112, ty = y0 + 9, tw = 89, th = 130.5;
+  c.save(); c.strokeStyle = 'rgba(179,54,44,.3)'; c.lineWidth = m(.6); c.setLineDash([m(2.2), m(1.6)]); rundRect(c, m(tx), m(ty), m(tw), m(th), m(5)); c.stroke(); c.restore();
+  const x = m(tx + 8), y = m(ty + 9), breite = m(tw - 16), hoehe = m(th - 16);
+  let satz;
+  for (let fs = 7.2; fs >= 3.6; fs -= 0.1) { satz = textSatz(c, b, breite, m(fs)); if (satz.hoehe <= hoehe) break; }
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  const zuLang = satz.hoehe > hoehe;
+  for (const t of satz.teile) { if (t.y + t.lh > hoehe - satz.grussH) break; c.font = t.font; c.fillStyle = t.farbe; c.fillText(t.t, x, y + t.y + t.lh / 2); }
+  if (b.gruss.trim()) {
+    const g = satz.fs * 1.2; c.font = `700 ${g}px Caveat, cursive`; c.fillStyle = ROT; c.textAlign = 'right';
+    const gy = y + hoehe - g * 1.22 / 2;
+    c.fillText(b.gruss.trim(), x + breite, gy);
+    schneeflocke(c, x + breite - c.measureText(b.gruss.trim()).width - g * .7, gy, g * 1.05, ROT);
+  }
+  c.restore();
+  return zuLang;
+}
+async function ausmalZeichnen(c, b, y0, k, vorschau) {
+  const m = v => v * k;
+  if (!b.ausmalAn) return;
+  if (!b.ausmalbild) {
+    if (!vorschau) return;
+    c.save(); c.strokeStyle = '#ddd6ca'; c.lineWidth = m(.5); c.setLineDash([m(2), m(1.5)]); rundRect(c, m(12), m(y0 + 10), m(186), m(128.5), m(4)); c.stroke();
+    c.fillStyle = '#b9b0a2'; c.font = `500 ${m(7)}px Caveat, cursive`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('Hier kommt das Ausmalbild hin', m(105), m(y0 + 74)); c.restore(); return;
+  }
+  const titel = 'Zum Ausmalen – von Flocke';
+  c.save(); c.font = `700 ${m(7)}px Caveat, cursive`; c.fillStyle = ROT; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const ty = m(y0 + 14); c.fillText(titel, m(105), ty);
+  const halb = c.measureText(titel).width / 2;
+  schneeflocke(c, m(105) - halb - m(5), ty, m(5.5), ROT); schneeflocke(c, m(105) + halb + m(5), ty, m(5.5), ROT);
+  const img = await bildLaden(b.ausmalbild);
+  if (img) {
+    const bx = 12, by = y0 + 21, bw = 186, bh = 148.5 - 21 - 10;
+    const f = Math.min(m(bw) / img.width, m(bh) / img.height), iw = img.width * f, ih = img.height * f;
+    c.drawImage(img, m(bx) + (m(bw) - iw) / 2, m(by) + (m(bh) - ih) / 2, iw, ih);
+  }
+  c.restore();
+}
+const rueckseiteNoetig = (vorschau) => briefe.some(b => b.ausmalAn && (vorschau || b.ausmalbild));
+async function seiteZeichnen(canvas, seite, k, vorschau) {
+  canvas.width = Math.round(210 * k); canvas.height = Math.round(297 * k);
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height);
+  const zuLang = [];
+  for (let i = 0; i < 2; i++) {
+    if (seite === 'vorne') zuLang[i] = await briefZeichnen(c, briefe[i], i * 148.5, k);
+    else await ausmalZeichnen(c, briefe[i], i * 148.5, k, vorschau); // lange Kante: obere Hälfte bleibt hinten oben
+  }
+  if (seite === 'vorne') { // Schnittlinie
+    c.save(); c.strokeStyle = '#cbc4b8'; c.lineWidth = .3 * k; c.setLineDash([2 * k, 1.5 * k]);
+    c.beginPath(); c.moveTo(0, 148.5 * k); c.lineTo(210 * k, 148.5 * k); c.stroke(); c.restore();
+  }
+  return zuLang;
+}
+
+/* ================= Vorschau ================= */
+const schriftBereit = Promise.race([
+  Promise.all([document.fonts.load('500 20px Caveat'), document.fonts.load('700 20px Caveat')]).catch(() => {}),
+  new Promise(r => setTimeout(r, 4000))
+]);
+let vorschauTimer, vorschauLauf = 0;
+function vorschauPlanen() { clearTimeout(vorschauTimer); vorschauTimer = setTimeout(vorschauZeichnen, 120); }
+async function vorschauZeichnen() {
+  const lauf = ++vorschauLauf; await schriftBereit;
+  if ($('#vorschau').offsetParent === null) { // Vorschau unsichtbar (Handy): nur Textlänge prüfen
+    const zuLang = await seiteZeichnen(document.createElement('canvas'), 'vorne', 2, true);
+    if (lauf === vorschauLauf) warnungen(zuLang); return;
+  }
+  const breite = $('#cv-vorne').clientWidth || 560;
+  const k = breite * (window.devicePixelRatio || 1) / 210;
+  const vorne = document.createElement('canvas'), hinten = document.createElement('canvas');
+  const zuLang = await seiteZeichnen(vorne, 'vorne', k, true);
+  const mitHinten = rueckseiteNoetig(true);
+  if (mitHinten) await seiteZeichnen(hinten, 'hinten', k, true);
+  if (lauf !== vorschauLauf) return; // inzwischen neuer Stand
+  for (const [ziel, quelle] of [['#cv-vorne', vorne], ['#cv-hinten', hinten]]) {
+    const z = $(ziel); z.width = quelle.width; z.height = quelle.height; z.getContext('2d').drawImage(quelle, 0, 0);
+  }
+  $('#cv-hinten').hidden = $('#label-hinten').hidden = !mitHinten;
+  warnungen(zuLang);
+}
+function warnungen(zuLang) {
+  zuLang.forEach((z, i) => { const w = $('#warnung' + i); if (w) w.textContent = z ? 'Der Text ist zu lang für den Brief – das Ende wird abgeschnitten. Bitte etwas kürzen.' : ''; });
+}
+new ResizeObserver(vorschauPlanen).observe($('#vorschau'));
+
+/* ================= Reiter ================= */
+function ansicht(ziel) {
+  document.body.dataset.ansicht = ziel;
+  document.querySelectorAll('.reiter button').forEach(b => b.setAttribute('aria-selected', b.dataset.ziel === ziel));
+  if (ziel === 'archiv') archivZeigen(); else vorschauPlanen();
+  window.scrollTo(0, 0);
+}
+document.querySelector('.reiter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ansicht(b.dataset.ziel); });
+
+/* ================= PDF ================= */
+let letztesPdf = null;
+async function pdfErstellen(knopf) {
+  if (!window.jspdf) { melden('Die PDF-Bibliothek lädt noch – bitte gleich nochmal versuchen.'); return; }
+  document.querySelectorAll('[data-pdf]').forEach(b => { b.disabled = true; b.textContent = 'PDF wird erstellt …'; });
+  try {
+    await schriftBereit;
+    const k = 300 / 25.4; // 300 dpi
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const cv = document.createElement('canvas');
+    await seiteZeichnen(cv, 'vorne', k, false);
+    doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+    const mitHinten = rueckseiteNoetig(false);
+    if (mitHinten) { await seiteZeichnen(cv, 'hinten', k, false); doc.addPage(); doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297); }
+    cv.width = cv.height = 1;
+    const name = `${briefe[0].datum || heute()}_Flocke.pdf`;
+    const blob = doc.output('blob');
+    if (letztesPdf) URL.revokeObjectURL(letztesPdf.url);
+    letztesPdf = { blob, name, url: URL.createObjectURL(blob) };
+    await archivieren(briefe.filter(hatInhalt));
+    $('#pdf-oeffnen').href = letztesPdf.url;
+    $('#ergebnis-text').textContent = `${name} · ${mitHinten ? '2 Seiten – beidseitig über die lange Kante drucken' : '1 Seite'} · Druckgröße 100 % / „Tatsächliche Größe“. Beide Briefe sind im Archiv gespeichert.`;
+    $('#ergebnis').classList.add('offen');
+  } catch (e) {
+    console.error(e); melden('Das PDF konnte nicht erstellt werden.');
+  } finally {
+    document.querySelectorAll('[data-pdf]').forEach(b => { b.disabled = false; b.textContent = 'PDF erstellen'; });
+  }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-pdf]'); if (b) pdfErstellen(b); });
+$('#ergebnis-zu').addEventListener('click', () => $('#ergebnis').classList.remove('offen'));
+$('#pdf-teilen').addEventListener('click', () => letztesPdf && dateiWeitergeben(letztesPdf.blob, letztesPdf.name, 'application/pdf'));
+
+async function dateiWeitergeben(blob, name, typ) {
+  const datei = new File([blob], name, { type: typ });
+  if (navigator.canShare?.({ files: [datei] })) {
+    try { await navigator.share({ files: [datei], title: name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/* ================= Archiv ================= */
+async function archivieren(liste) {
+  try { for (const b of liste) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); }
+  catch (e) { console.warn(e); melden('Archiv konnte nicht gespeichert werden.'); }
+}
+async function archivZeigen() {
+  let alle = [];
+  try { alle = await speicher.alle(); } catch (e) { console.warn(e); }
+  alle.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || b.archiviertAm - a.archiviertAm);
+  $('#karten').innerHTML = alle.length ? alle.map(b => `
+    <article class="karte">
+      ${b.bild ? `<img src="${b.bild}" alt="">` : '<div class="ohne"></div>'}
+      <div>
+        <div class="datum">${esc(datumLang(b.datum))}</div>
+        <div class="titel">${esc(b.anrede || 'Ohne Anrede')}</div>
+        <div class="auszug">${esc(b.text)}</div>
+      </div>
+      <div class="zeile">
+        <button class="btn" data-laden="0" data-id="${esc(b.id)}">In Brief 1</button>
+        <button class="btn" data-laden="1" data-id="${esc(b.id)}">In Brief 2</button>
+        <button class="btn leise" data-loeschen data-id="${esc(b.id)}">Löschen</button>
+      </div>
+    </article>`).join('') : '<div class="leer-hinweis">Noch keine Briefe im Archiv. Sobald du ein PDF erstellst, landen die Briefe hier.</div>';
+  archivZeigen.daten = alle;
+}
+$('#karten').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const brief = archivZeigen.daten.find(b => b.id === t.dataset.id); if (!brief) return;
+  if (t.dataset.laden !== undefined) {
+    const i = +t.dataset.laden;
+    if (hatInhalt(briefe[i]) && briefe[i].id !== brief.id) await archivieren([briefe[i]]);
+    const { archiviertAm, ...rest } = brief;
+    briefe[i] = { ...LEER(), ...rest }; speichern(); formulareBauen(); ansicht('schreiben');
+    melden(`In Brief ${i + 1} geladen.`);
+  } else if (t.dataset.loeschen !== undefined) {
+    if (!confirm('Diesen Brief endgültig aus dem Archiv löschen?')) return;
+    await speicher.loeschen(brief.id); archivZeigen();
+  }
+});
+$('#exportieren').addEventListener('click', async () => {
+  const alle = await speicher.alle().catch(() => []);
+  if (!alle.length) { melden('Das Archiv ist noch leer.'); return; }
+  const daten = JSON.stringify({ app: 'flocke', version: 1, exportiert: new Date().toISOString(), briefe: alle });
+  dateiWeitergeben(new Blob([daten], { type: 'application/json' }), `flocke-archiv-${heute()}.json`, 'application/json');
+});
+$('#importieren').addEventListener('change', async e => {
+  const datei = e.target.files?.[0]; e.target.value = ''; if (!datei) return;
+  try {
+    const daten = JSON.parse(await datei.text());
+    if (daten?.app !== 'flocke' || !Array.isArray(daten.briefe)) throw new Error('falsches Format');
+    const vorhanden = new Map((await speicher.alle()).map(b => [b.id, b]));
+    const bild = v => typeof v === 'string' && v.startsWith('data:image/') ? v : null;
+    let neu = 0;
+    for (const r of daten.briefe) {
+      if (typeof r?.id !== 'string') continue;
+      const b = { ...LEER(), id: r.id, datum: String(r.datum || ''), anrede: String(r.anrede || ''), text: String(r.text || ''), gruss: String(r.gruss ?? ''),
+        ausmalAn: r.ausmalAn !== false, bild: bild(r.bild), ausmalbild: bild(r.ausmalbild), archiviertAm: Number(r.archiviertAm) || Date.now() };
+      const alt = vorhanden.get(b.id);
+      if (alt && alt.archiviertAm >= b.archiviertAm) continue;
+      await speicher.ablegen(b); neu++;
+    }
+    melden(neu ? `${neu} Brief${neu === 1 ? '' : 'e'} übernommen.` : 'Nichts Neues – alle Briefe waren schon im Archiv.'); archivZeigen();
+  } catch (err) { console.warn(err); melden('Diese Datei ist kein Flocke-Archiv.'); }
+});
+
+/* ================= Start ================= */
+(async () => {
+  briefe = await startdaten();
+  formulareBauen(); vorschauPlanen();
+  schriftBereit.then(vorschauPlanen);
+})();
+}
+</script>
+</body>
+</html>

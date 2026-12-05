@@ -432,13 +432,36 @@ function fleck(c, x, y, r, farbe) {
   c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 // Bild formatfüllend zuschneiden, Ecken runden und Ränder weich auslaufen lassen (Aquarell-Look)
+// Papierrand erkennen, den Gemini oft um das Aquarell malt (hell, kaum Farbe) → wird abgeschnitten,
+// damit nur das Bild selbst weich in die weiße Seite übergeht. Höchstens 18 % je Seite.
+const randCache = new WeakMap();
+function papierRand(img) {
+  if (randCache.has(img)) return randCache.get(img);
+  const W = 200, H = Math.max(1, Math.round(200 * img.height / img.width));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.drawImage(img, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data;
+  const papier = (px, py) => { const i = (py * W + px) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+    return Math.min(r, g, b) > 205 && Math.max(r, g, b) - Math.min(r, g, b) < 40; };
+  const anteil = (n, f) => { let p = 0; for (let k = 0; k < n; k++) p += f(k); return p / n; };
+  const zeile = y => anteil(W, xx => papier(xx, y)), spalte = xx => anteil(H, y => papier(xx, y));
+  const grenze = .35, maxY = Math.round(H * .18), maxX = Math.round(W * .18);
+  let o = 0, u = H - 1, l = 0, r = W - 1;
+  while (o < maxY && zeile(o) > grenze) o++;
+  while (H - 1 - u < maxY && zeile(u) > grenze) u--;
+  while (l < maxX && spalte(l) > grenze) l++;
+  while (W - 1 - r < maxX && spalte(r) > grenze) r--;
+  const f = img.width / W, rand = { sx: l * f, sy: o * f, sw: (r - l + 1) * f, sh: (u - o + 1) * f };
+  randCache.set(img, rand); return rand;
+}
 function weichesBild(img, w, h, weich, radius) {
   const cv = document.createElement('canvas'); cv.width = Math.round(w); cv.height = Math.round(h);
   const c = cv.getContext('2d');
   rundRect(c, 0, 0, w, h, radius); c.clip();
   if (img) {
-    const f = Math.max(w / img.width, h / img.height), iw = img.width * f, ih = img.height * f;
-    c.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+    const { sx, sy, sw, sh } = papierRand(img);
+    const f = Math.max(w / sw, h / sh), iw = sw * f, ih = sh * f;
+    c.drawImage(img, sx, sy, sw, sh, (w - iw) / 2, (h - ih) / 2, iw, ih);
   } else {
     const g = c.createRadialGradient(w * .3, h * .25, 0, w * .3, h * .25, h); g.addColorStop(0, '#ffe1b8'); g.addColorStop(.55, '#f6c3a6'); g.addColorStop(1, '#c7cfe0');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
@@ -729,7 +752,7 @@ const STANDARD = {
   flocke: 'ein junges, fröhliches Wichtelmädchen namens Flocke, etwa so groß wie eine Teetasse, mit kindlichem Gesicht, rosigen Wangen und ein paar Sommersprossen, zwei rotblonden geflochtenen Zöpfen, langer roter Zipfelmütze mit weißem Bommel, moosgrünem Kleid mit weißem Kragen, gestreiften Strumpfhosen und kleinen braunen Stiefeln. Kein Bart, kein Mann, kein alter Wichtel',
   bildListe: [], textListe: [], modus: 'app', chatLink: ''
 };
-const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, gentle paper texture, cozy candlelight, whimsical and gentle, soft edges, no hard outlines.";
+const STIL_BILD = "Soft watercolor children's book illustration, warm reds and fir greens, cozy candlelight, whimsical and gentle, no hard outlines. The painting fills the entire canvas edge to edge (full bleed): no white or cream paper border, no margin, no frame, no vignette, no torn or painted-out edges.";
 // Regeln gegen typische Bildfehler (zählen, Physik, Perspektive, erfundene Extras)
 const REGELN = `Das Bild muss logisch stimmig und fehlerfrei sein:
 - Einfache Szene mit wenigen, klar erkennbaren Gegenständen (höchstens 4–5). Nichts doppelt, nichts überzählig. Paare sind genau Paare: genau zwei Stiefel, zwei Socken, zwei Hausschuhe.

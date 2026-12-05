@@ -286,14 +286,14 @@ function formulareBauen() {
   $('#formulare').innerHTML = briefe.map((b, i) => `
     <fieldset>
       <legend>Brief ${i + 1} · ${i === 0 ? 'obere' : 'untere'} Hälfte</legend>
-      <div class="zwei">
-        <div><label class="feld" for="datum${i}">Datum</label><input type="date" id="datum${i}" data-i="${i}" data-k="datum" value="${esc(b.datum)}"></div>
-        <div><label class="feld" for="gruss${i}">Gruß</label><input type="text" id="gruss${i}" data-i="${i}" data-k="gruss" value="${esc(b.gruss)}"></div>
-      </div>
+      <label class="feld" for="datum${i}">Kalendertag <span class="leise-text">– der Tag, an dem die Kinder den Brief finden; steht so auf dem Brief</span></label>
+      <input type="date" id="datum${i}" data-i="${i}" data-k="datum" value="${esc(b.datum)}" style="max-width:220px">
       <label class="feld" for="anrede${i}">Anrede</label>
       <input type="text" id="anrede${i}" data-i="${i}" data-k="anrede" value="${esc(b.anrede)}" placeholder="Liebe Lena,">
       <label class="feld" for="text${i}">Text (Leerzeile = neuer Absatz)</label>
       <textarea id="text${i}" data-i="${i}" data-k="text" placeholder="Heute Nacht habe ich …">${esc(b.text)}</textarea>
+      <label class="feld" for="gruss${i}">Gruß</label>
+      <input type="text" id="gruss${i}" data-i="${i}" data-k="gruss" value="${esc(b.gruss)}">
       <div class="warnung" id="warnung${i}" role="status"></div>
       ${bildBereich(b, i, 'bild')}
       <label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
@@ -339,6 +339,7 @@ const form = $('#formulare');
 form.addEventListener('input', e => {
   const t = e.target, k = t.dataset.k; if (!k) return;
   briefe[+t.dataset.i][k] = t.type === 'checkbox' ? t.checked : t.value;
+  if (k === 'idee') briefe[+t.dataset.i].ideeQuelle = null; // selbst geschriebene Idee bleibt
   if (t.type === 'checkbox') formulareBauen();
   speichern(); vorschauPlanen();
 });
@@ -448,6 +449,23 @@ function textSatz(c, b, breite, fs) {
   const grussH = b.gruss.trim() ? fs * 1.22 * 1.2 + fs * .4 : 0;
   return { teile, hoehe: h + grussH, grussH, fs };
 }
+// Kalendertag als runde Aquarell-Plakette: große Zahl, Monat darunter, gestrichelter Ring
+function kalenderTag(c, iso, cx, cy, r) {
+  const [y, mo, d] = (iso || '').split('-').map(Number); if (!y || !mo || !d) return;
+  const monat = new Date(y, mo - 1, d).toLocaleDateString('de-DE', { month: 'long' });
+  c.save();
+  c.shadowColor = 'rgba(90,46,31,.18)'; c.shadowBlur = r * .35; c.shadowOffsetY = r * .06;
+  const g = c.createRadialGradient(cx - r * .3, cy - r * .35, r * .1, cx, cy, r);
+  g.addColorStop(0, '#fffdf8'); g.addColorStop(.75, '#fdf3e6'); g.addColorStop(1, '#f6dccb');
+  c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  c.shadowColor = 'transparent';
+  c.strokeStyle = 'rgba(179,54,44,.55)'; c.lineWidth = r * .045; c.setLineDash([r * .16, r * .11]);
+  c.beginPath(); c.arc(cx, cy, r * .86, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = ROT; c.font = `700 ${r * 1.05}px Caveat, cursive`; c.fillText(String(d), cx, cy - r * .16);
+  c.fillStyle = TINTE; c.font = `700 ${r * .27}px Caveat, cursive`; c.fillText(monat, cx, cy + r * .47);
+  c.restore();
+}
 async function briefZeichnen(c, b, y0, k) {
   const m = v => v * k;
   c.save(); c.beginPath(); c.rect(0, m(y0), m(210), m(148.5)); c.clip();
@@ -455,6 +473,7 @@ async function briefZeichnen(c, b, y0, k) {
   fleck(c, m(132), m(y0 + 148.5), m(36), 'rgba(63,122,85,.13)');
   // Bildhälfte
   c.drawImage(weichesBild(await bildLaden(b.bild), m(96), m(130.5), m(3.5), m(3)), m(9), m(y0 + 9));
+  kalenderTag(c, b.datum, m(22), m(y0 + 22), m(11.5));
   // Textfeld mit gestricheltem Rahmen
   const tx = 112, ty = y0 + 9, tw = 89, th = 130.5;
   c.save(); c.strokeStyle = 'rgba(179,54,44,.3)'; c.lineWidth = m(.6); c.setLineDash([m(2.2), m(1.6)]); rundRect(c, m(tx), m(ty), m(tw), m(th), m(5)); c.stroke(); c.restore();
@@ -761,9 +780,10 @@ async function kiAktion(i, art) {
   kiLaeuft[i] = true; kiStatus[i] = ''; formulareBauen();
   let schritt = 'Bildidee', modell = einst.textModell;
   try {
-    if (art === 'idee' || !b.idee.trim()) {
+    const quelle = b.anrede + '\n' + b.text;
+    if (art === 'idee' || !b.idee.trim() || (b.ideeQuelle && b.ideeQuelle !== quelle)) {
       kiMelden(i, 'Flocke überlegt sich ein Bild …');
-      b.idee = await ideeSchreiben(b); speichern(); formulareBauen();
+      b.idee = await ideeSchreiben(b); b.ideeQuelle = quelle; speichern(); formulareBauen();
     }
     schritt = art === 'ausmal' ? 'Ausmalbild' : 'Bild'; modell = einst.bildModell;
     if (art === 'bild') {
@@ -781,7 +801,7 @@ async function kiAktion(i, art) {
 
 // Prompt für die Gemini-App (nutzt das Gemini-Abo statt der API)
 function appPrompt(b, art) {
-  const szene = b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtelmädchens Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
+  const szene = einst.modus === 'api' && b.idee.trim() ? `Szene: ${b.idee.trim()}` : `Lies diesen Brief des Wichtelmädchens Flocke an Kinder und male eine einfache, gemütliche Szene, die dazu passt. Kinder höchstens klein und von hinten.\n\nBrief:\n${b.anrede}\n${b.text}`;
   if (art === 'ausmal') return `Mach aus dem Bild, das du gerade gemalt hast, eine Ausmalvorlage im Querformat 3:2: gleiche Szene, gleiche Figuren, Bildausschnitt bei Bedarf in die Breite erweitern. ${STIL_AUSMAL} Keine Schrift im Bild.`;
   return `Male ein Bild im Hochformat 3:4.\n${STIL_BILD}\nHauptfigur: ${einst.flocke}. Falls es in diesem Chat schon Bilder von Flocke gibt, soll Flocke genauso aussehen.\n${szene}\nKeine Schrift, keine Buchstaben, keine Wörter im Bild.`;
 }
@@ -937,7 +957,7 @@ async function bildHochladen(cfg, dataUrl) {
   hochgeladeneBilder.add(pfad); return pfad;
 }
 async function briefHochladen(cfg, b) {
-  const daten = { id: b.id, datum: b.datum, anrede: b.anrede, text: b.text, gruss: b.gruss, idee: b.idee || '', ausmalAn: b.ausmalAn !== false,
+  const daten = { id: b.id, datum: b.datum, anrede: b.anrede, text: b.text, gruss: b.gruss, idee: b.idee || '', ideeQuelle: b.ideeQuelle || null, ausmalAn: b.ausmalAn !== false,
     geaendert: b.geaendert, archiviertAm: b.archiviertAm || null, bild: null, ausmalbild: null };
   for (const k of ['bild', 'ausmalbild']) if (b[k]) daten[k] = await bildHochladen(cfg, b[k]);
   await ghSchreiben(cfg, `briefe/${b.id}.json`, zuBase64(JSON.stringify(daten, null, 1)), `Brief ${b.datum || ''} ${b.anrede || ''}`.trim().slice(0, 72));
@@ -947,7 +967,7 @@ async function briefHerunterladen(cfg, id) {
   const r = await ghPruefen(await gh(cfg, 'GET', `/contents/briefe/${id}.json`, { roh: true }));
   const d = JSON.parse(await r.text());
   const b = { ...LEER(), id, datum: String(d.datum || ''), anrede: String(d.anrede || ''), text: String(d.text || ''), gruss: String(d.gruss ?? ''),
-    idee: String(d.idee || ''), ausmalAn: d.ausmalAn !== false, geaendert: Number(d.geaendert) || 0, archiviertAm: Number(d.archiviertAm) || undefined };
+    idee: String(d.idee || ''), ideeQuelle: typeof d.ideeQuelle === 'string' ? d.ideeQuelle : null, ausmalAn: d.ausmalAn !== false, geaendert: Number(d.geaendert) || 0, archiviertAm: Number(d.archiviertAm) || undefined };
   for (const k of ['bild', 'ausmalbild']) {
     if (typeof d[k] !== 'string' || !BILD_PFAD.test(d[k])) { b[k] = null; continue; }
     const rb = await ghPruefen(await gh(cfg, 'GET', `/contents/${d[k]}`, { roh: true }));

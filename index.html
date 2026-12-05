@@ -25,6 +25,8 @@ body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-seri
   padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .kopf h1 { font-family: 'Caveat', cursive; font-weight: 700; font-size: 30px; margin: 0; line-height: 1.1; }
 .reiter { display: flex; gap: 4px; margin-left: auto; }
+.sync { background: rgba(255,255,255,.16); color: #fff; border: 0; border-radius: 999px; font: inherit; font-size: 13px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.sync.fehler { background: #ffd66b; color: #4a2a00; font-weight: 700; }
 .reiter button { background: transparent; color: #fff; border: 0; font: inherit; font-size: 15px; padding: 8px 14px; min-height: 44px; border-radius: 8px; cursor: pointer; }
 .reiter button[aria-selected="true"] { background: rgba(255,255,255,.22); font-weight: 600; }
 .reiter button:focus-visible { outline: 2px solid #fff; }
@@ -48,7 +50,7 @@ body:is([data-ansicht="schreiben"], [data-ansicht="vorschau"]) :is(#archiv, #ein
 }
 @media (max-width: 600px) {
   .kopf { gap: 0; padding-bottom: 4px; }
-  .kopf h1 { font-size: 24px; width: 100%; }
+  .kopf h1 { font-size: 24px; flex: 1; }
   .reiter { width: 100%; margin: 0; }
   .reiter button { flex: 1; padding: 6px 4px; }
   #einstellungen .zwei { grid-template-columns: 1fr; }
@@ -133,6 +135,7 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
 <body data-ansicht="schreiben">
 <header class="kopf">
   <h1>Briefe von Flocke</h1>
+  <button class="sync" id="sync-anzeige" hidden type="button">☁ ✓</button>
   <nav class="reiter" role="tablist">
     <button role="tab" data-ziel="schreiben" aria-selected="true">Schreiben</button>
     <button role="tab" data-ziel="vorschau" aria-selected="false">Vorschau</button>
@@ -162,7 +165,7 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
       <button class="btn" id="exportieren">Archiv sichern (Datei)</button>
       <label class="btn">Archiv laden (Datei)<input type="file" id="importieren" accept=".json,application/json"></label>
     </div>
-    <p class="hinweis">Das Archiv liegt in diesem Browser auf diesem Gerät. Um Briefe aufs andere Gerät zu bringen: hier „Archiv sichern“, die Datei z. B. in iCloud oder Google Drive ablegen und auf dem anderen Gerät mit „Archiv laden“ einlesen. Bereits vorhandene Briefe werden dabei nicht doppelt angelegt.</p>
+    <p class="hinweis" id="archiv-hinweis"></p>
     <div class="karten" id="karten"></div>
   </section>
   <section class="ansicht" id="einstellungen">
@@ -196,6 +199,20 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
       <textarea id="flocke-beschreibung"></textarea>
       <label class="feld">Referenzbild (optional) – ein Bild, auf dem dir Flocke besonders gut gefällt</label>
       <div class="zeile" id="referenz-zeile"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Synchronisierung zwischen deinen Geräten</legend>
+      <p class="hinweis" style="margin-top:0">Briefe, Bilder und Archiv werden in einem <b>privaten</b> GitHub-Repository abgelegt und automatisch mit deinen anderen Geräten abgeglichen. Auf jedem Gerät einmal eintragen.</p>
+      <label class="feld" for="sync-repo">Privates Repository (Konto/Name)</label>
+      <input type="text" id="sync-repo" placeholder="Int4ngible/wichtelbriefe-archiv" autocomplete="off" spellcheck="false" autocapitalize="off">
+      <label class="feld" for="sync-token">GitHub-Token (nur „Contents: Read and write“ für dieses Repository)</label>
+      <input type="password" id="sync-token" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+      <div class="zeile" style="margin-top:10px">
+        <button class="btn haupt" id="sync-speichern" type="button">Speichern &amp; synchronisieren</button>
+        <button class="btn" id="sync-jetzt" type="button">Jetzt synchronisieren</button>
+        <button class="btn leise" id="sync-trennen" type="button">Trennen</button>
+      </div>
+      <div class="ki-status" id="sync-status" role="status"></div>
     </fieldset>
     <p class="hinweis" id="zaehler"></p>
   </section>
@@ -250,7 +267,7 @@ const speicher = (() => {
 
 let briefe = [LEER(), LEER()];
 let speicherTimer;
-function speichern() { clearTimeout(speicherTimer); speicherTimer = setTimeout(() => speicher.schreiben('entwurf', briefe).catch(e => console.warn('Speichern fehlgeschlagen', e)), 300); }
+function speichern() { aenderungenMarkieren(); syncPlanen(); clearTimeout(speicherTimer); speicherTimer = setTimeout(() => speicher.schreiben('entwurf', briefe).catch(e => console.warn('Speichern fehlgeschlagen', e)), 300); }
 
 async function startdaten() {
   try { const e = await speicher.lesen('entwurf'); if (Array.isArray(e) && e.length === 2) return e.map(b => ({ ...LEER(), ...b })); } catch (e) { console.warn(e); }
@@ -259,8 +276,8 @@ async function startdaten() {
     if (Array.isArray(alt) && alt.length === 2) return alt.map(b => ({ ...LEER(), ...b }));
   } catch {}
   return [
-    { ...LEER(), anrede: 'Ihr Lieben,', text: 'heute Nacht habe ich in eurer Küche ein paar Kekskrümel gefunden – mmmh, Zimtsterne! Ich habe nur einen ganz kleinen genascht. Versprochen!\n\nMorgen bekomme ich Besuch von meinem Cousin Fridolin. Er kommt extra aus dem Wald und bringt Tannenzapfen mit.' },
-    { ...LEER(), anrede: 'Hallo ihr zwei,', text: 'brrr, war das kalt heute Nacht! Ich habe mich in eure Sockenschublade gekuschelt. Die gestreiften Socken sind am gemütlichsten.\n\nKönnt ihr mir heute Abend eine Nuss hinlegen?' }
+    { ...LEER(), beispiel: true, anrede: 'Ihr Lieben,', text: 'heute Nacht habe ich in eurer Küche ein paar Kekskrümel gefunden – mmmh, Zimtsterne! Ich habe nur einen ganz kleinen genascht. Versprochen!\n\nMorgen bekomme ich Besuch von meinem Cousin Fridolin. Er kommt extra aus dem Wald und bringt Tannenzapfen mit.' },
+    { ...LEER(), beispiel: true, anrede: 'Hallo ihr zwei,', text: 'brrr, war das kalt heute Nacht! Ich habe mich in eure Sockenschublade gekuschelt. Die gestreiften Socken sind am gemütlichsten.\n\nKönnt ihr mir heute Abend eine Nuss hinlegen?' }
   ];
 }
 
@@ -580,7 +597,7 @@ async function dateiWeitergeben(blob, name, typ) {
 
 /* ================= Archiv ================= */
 async function archivieren(liste) {
-  try { for (const { bildVorher, ausmalbildVorher, ...b } of liste) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); }
+  try { for (const { bildVorher, ausmalbildVorher, ...b } of liste) if (!b.beispiel) await speicher.ablegen({ ...b, archiviertAm: Date.now() }); syncPlanen(3000); }
   catch (e) { console.warn(e); melden('Archiv konnte nicht gespeichert werden.'); }
 }
 async function archivZeigen() {
@@ -614,7 +631,7 @@ $('#karten').addEventListener('click', async e => {
     melden(`In Brief ${i + 1} geladen.`);
   } else if (t.dataset.loeschen !== undefined) {
     if (!confirm('Diesen Brief endgültig aus dem Archiv löschen?')) return;
-    await speicher.loeschen(brief.id); archivZeigen();
+    await speicher.loeschen(brief.id); syncMeta.geloescht[brief.id] = Date.now(); syncMetaSpeichern(); syncPlanen(2000); archivZeigen();
   }
 });
 $('#exportieren').addEventListener('click', async () => {
@@ -639,7 +656,7 @@ $('#importieren').addEventListener('change', async e => {
       if (alt && alt.archiviertAm >= b.archiviertAm) continue;
       await speicher.ablegen(b); neu++;
     }
-    melden(neu ? `${neu} Brief${neu === 1 ? '' : 'e'} übernommen.` : 'Nichts Neues – alle Briefe waren schon im Archiv.'); archivZeigen();
+    melden(neu ? `${neu} Brief${neu === 1 ? '' : 'e'} übernommen.` : 'Nichts Neues – alle Briefe waren schon im Archiv.'); archivZeigen(); if (neu) syncPlanen(2000);
   } catch (err) { console.warn(err); melden('Diese Datei ist kein Flocke-Archiv.'); }
 });
 
@@ -796,6 +813,7 @@ const waehle = (liste, muster) => {
 };
 document.querySelectorAll('input[name=modus]').forEach(r => r.addEventListener('change', () => { einst.modus = r.value; einstSpeichern(); formulareBauen(); }));
 function einstellungenZeigen() {
+  const sc = syncCfg.lesen(); $('#sync-repo').value = sc?.repo || ''; $('#sync-token').value = sc?.token || ''; syncAnzeigen();
   document.querySelectorAll('input[name=modus]').forEach(r => { r.checked = r.value === (einst.modus === 'api' ? 'api' : 'app'); });
   $('#key').value = schluessel.lesen();
   for (const [id, liste, wert] of [['#bildmodell', einst.bildListe, einst.bildModell], ['#textmodell', einst.textListe, einst.textModell]]) {
@@ -846,12 +864,231 @@ $('#referenz-zeile').addEventListener('click', async e => {
   if (e.target.id === 'referenz-weg') referenzSetzen(null);
 });
 
+/* ================= Synchronisierung über ein privates GitHub-Repository =================
+   Aufbau im Repository:
+     index.json              – Übersicht: { briefe: { id: { geaendert, geloescht? } }, entwurf: { ids, geaendert } }
+     briefe/<id>.json        – ein Brief (Text + Verweise auf Bilder)
+     bilder/<hash>.jpg       – Bilder, nach Inhalt benannt (jedes Bild nur einmal)
+   Regel bei Konflikten: der zuletzt geänderte Stand gewinnt. */
+const syncCfg = {
+  lesen() { const c = jsonLesen('flocke-github'); return c?.token && c?.repo ? c : null; },
+  setzen(c) { try { c ? localStorage.setItem('flocke-github', JSON.stringify(c)) : localStorage.removeItem('flocke-github'); } catch {} }
+};
+let syncMeta = { entwurfGeaendert: 0, entwurfIds: [], geloescht: {}, zuletzt: 0 };
+async function syncMetaLaden() { try { syncMeta = { ...syncMeta, ...((await speicher.lesen('syncMeta')) || {}) }; } catch {} }
+const syncMetaSpeichern = () => speicher.schreiben('syncMeta', syncMeta).catch(() => {});
+
+// Änderungen an den beiden Entwürfen erkennen (für „zuletzt geändert gewinnt“)
+const signatur = b => [b.datum, b.anrede, b.text, b.gruss, b.idee, b.ausmalAn, (b.bild || '').length, (b.bild || '').slice(-40), (b.ausmalbild || '').length, (b.ausmalbild || '').slice(-40)].join('\u0001');
+let signaturen = {};
+function aenderungenMarkieren() {
+  for (const b of briefe) {
+    const s = signatur(b);
+    if (signaturen[b.id] !== undefined && signaturen[b.id] !== s) { b.geaendert = Date.now(); b.beispiel = false; }
+    signaturen[b.id] = s;
+  }
+  const ids = briefe.map(b => b.id);
+  if (ids.join() !== syncMeta.entwurfIds.join()) { syncMeta.entwurfIds = ids; syncMeta.entwurfGeaendert = Date.now(); syncMetaSpeichern(); }
+}
+function signaturenMerken() { signaturen = {}; for (const b of briefe) signaturen[b.id] = signatur(b); }
+
+class SyncFehler extends Error { constructor(status, text) { super(text); this.status = status; } }
+async function gh(cfg, methode, pfad, { body, roh } = {}) {
+  const r = await fetch(`https://api.github.com/repos/${cfg.repo}${pfad}`, {
+    method: methode, cache: 'no-store',
+    headers: { Authorization: `Bearer ${cfg.token}`, Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return r;
+}
+async function ghPruefen(r, erlaubt = []) {
+  if (r.ok || erlaubt.includes(r.status)) return r;
+  const t = (await r.json().catch(() => ({}))).message || r.statusText;
+  throw new SyncFehler(r.status, t);
+}
+function syncFehlerText(e) {
+  if (e instanceof TypeError) return 'Keine Verbindung zu GitHub.';
+  if (e.status === 401) return 'Der GitHub-Token ist ungültig oder abgelaufen.';
+  if (e.status === 403) return 'Der Token darf hier nicht schreiben – bei „Contents“ muss „Read and write“ stehen.';
+  if (e.status === 404) return 'Repository nicht gefunden – Name prüfen und ob der Token Zugriff darauf hat.';
+  return `GitHub meldet (${e.status || '?'}): ${e.message}`;
+}
+const zuBase64 = text => { const bytes = new TextEncoder().encode(text); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const ausBase64 = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function hash(text) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); return [...new Uint8Array(h)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(''); }
+const blobZuDataUrl = blob => new Promise((ok, fehler) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = fehler; f.readAsDataURL(blob); });
+
+// Datei anlegen oder ersetzen (sha nur nötig, wenn es sie schon gibt)
+async function ghSchreiben(cfg, pfad, inhaltB64, nachricht) {
+  let r = await gh(cfg, 'PUT', `/contents/${pfad}`, { body: { message: nachricht, content: inhaltB64 } });
+  if (r.status === 422 || r.status === 409) {
+    const alt = await ghPruefen(await gh(cfg, 'GET', `/contents/${pfad}`));
+    r = await gh(cfg, 'PUT', `/contents/${pfad}`, { body: { message: nachricht, content: inhaltB64, sha: (await alt.json()).sha } });
+  }
+  return ghPruefen(r);
+}
+const hochgeladeneBilder = new Set();
+async function bildHochladen(cfg, dataUrl) {
+  const pfad = `bilder/${await hash(dataUrl)}.jpg`;
+  if (hochgeladeneBilder.has(pfad)) return pfad;
+  const r = await gh(cfg, 'PUT', `/contents/${pfad}`, { body: { message: 'Bild', content: dataUrl.split(',')[1] } });
+  await ghPruefen(r, [422]); // 422 = gibt es schon (gleicher Inhalt)
+  hochgeladeneBilder.add(pfad); return pfad;
+}
+async function briefHochladen(cfg, b) {
+  const daten = { id: b.id, datum: b.datum, anrede: b.anrede, text: b.text, gruss: b.gruss, idee: b.idee || '', ausmalAn: b.ausmalAn !== false,
+    geaendert: b.geaendert, archiviertAm: b.archiviertAm || null, bild: null, ausmalbild: null };
+  for (const k of ['bild', 'ausmalbild']) if (b[k]) daten[k] = await bildHochladen(cfg, b[k]);
+  await ghSchreiben(cfg, `briefe/${b.id}.json`, zuBase64(JSON.stringify(daten, null, 1)), `Brief ${b.datum || ''} ${b.anrede || ''}`.trim().slice(0, 72));
+}
+const BILD_PFAD = /^bilder\/[0-9a-f]{32}\.jpg$/;
+async function briefHerunterladen(cfg, id) {
+  const r = await ghPruefen(await gh(cfg, 'GET', `/contents/briefe/${id}.json`, { roh: true }));
+  const d = JSON.parse(await r.text());
+  const b = { ...LEER(), id, datum: String(d.datum || ''), anrede: String(d.anrede || ''), text: String(d.text || ''), gruss: String(d.gruss ?? ''),
+    idee: String(d.idee || ''), ausmalAn: d.ausmalAn !== false, geaendert: Number(d.geaendert) || 0, archiviertAm: Number(d.archiviertAm) || undefined };
+  for (const k of ['bild', 'ausmalbild']) {
+    if (typeof d[k] !== 'string' || !BILD_PFAD.test(d[k])) { b[k] = null; continue; }
+    const rb = await ghPruefen(await gh(cfg, 'GET', `/contents/${d[k]}`, { roh: true }));
+    b[k] = await blobZuDataUrl(new Blob([await rb.arrayBuffer()], { type: 'image/jpeg' }));
+    hochgeladeneBilder.add(d[k]);
+  }
+  return b;
+}
+
+const zeitVon = b => b.geaendert || b.archiviertAm || 0;
+async function syncDurchlauf(cfg) {
+  // 1. Übersicht aus dem Repository
+  let index = { version: 1, briefe: {}, entwurf: null }, indexSha;
+  const ri = await ghPruefen(await gh(cfg, 'GET', '/contents/index.json'), [404]);
+  if (ri.status === 200) { const j = await ri.json(); indexSha = j.sha; const d = JSON.parse(ausBase64(j.content)); index = { ...index, ...d, briefe: d.briefe || {} }; }
+  let indexNeu = !indexSha, entwuerfeNeu = false;
+
+  // 2. Lokaler Stand: Archiv + die beiden Entwürfe
+  const lokal = new Map();
+  const imArchiv = new Map();
+  for (const b of await speicher.alle()) { lokal.set(b.id, { b, ort: 'archiv' }); imArchiv.set(b.id, b.archiviertAm); }
+  briefe.forEach((b, i) => lokal.set(b.id, { b, ort: 'entwurf', i }));
+  const geloescht = syncMeta.geloescht, geholt = new Map();
+
+  // 3. Brief für Brief abgleichen
+  for (const id of new Set([...lokal.keys(), ...Object.keys(index.briefe), ...Object.keys(geloescht)])) {
+    const l = lokal.get(id), rm = index.briefe[id], tod = geloescht[id] || 0;
+    const lz = l ? zeitVon(l.b) : 0, rz = rm?.geaendert || 0;
+    if (tod && l && lz > tod) delete geloescht[id];
+    if (l?.b.beispiel || (l && !hatInhalt(l.b) && !rm)) continue; // Beispiele und leere Entwürfe nicht hochladen
+    if (tod && !(l && lz > tod)) { // hier gelöscht
+      if (rm && !rm.geloescht && rz <= tod) {
+        index.briefe[id] = { geaendert: tod, geloescht: true }; indexNeu = true;
+        const alt = await gh(cfg, 'GET', `/contents/briefe/${id}.json`);
+        if (alt.ok) await ghPruefen(await gh(cfg, 'DELETE', `/contents/briefe/${id}.json`, { body: { message: 'Brief gelöscht', sha: (await alt.json()).sha } }), [404]);
+      }
+      if (!rm || rz <= tod) continue;
+    }
+    if (rm?.geloescht) { // auf einem anderen Gerät gelöscht
+      if (l && lz > rz) { await briefHochladen(cfg, l.b); index.briefe[id] = { geaendert: lz }; indexNeu = true; }
+      else if (l?.ort === 'archiv') await speicher.loeschen(id);
+      continue;
+    }
+    if (l && (!rm || lz > rz)) {
+      if (!l.b.geaendert) l.b.geaendert = lz || Date.now();
+      await briefHochladen(cfg, l.b); index.briefe[id] = { geaendert: l.b.geaendert }; indexNeu = true;
+      if (l.ort === 'entwurf' && imArchiv.has(id)) { const { bildVorher, ausmalbildVorher, ...rest } = l.b; await speicher.ablegen({ ...rest, archiviertAm: imArchiv.get(id) }); }
+    } else if (rm && (!l || rz > lz)) {
+      const b = await briefHerunterladen(cfg, id);
+      if (l?.ort === 'entwurf' && briefe[l.i].id === id) { briefe[l.i] = b; entwuerfeNeu = true; if (imArchiv.has(id)) await speicher.ablegen({ ...b, archiviertAm: imArchiv.get(id) }); }
+      else if (!l && index.entwurf?.ids?.includes(id)) geholt.set(id, b); // Entwurf eines anderen Geräts – nicht ins Archiv
+      else await speicher.ablegen({ ...b, archiviertAm: b.archiviertAm || rz });
+    }
+  }
+
+  // 4. Welche Briefe gerade „in Arbeit“ sind
+  const re = index.entwurf;
+  if (re && re.geaendert > syncMeta.entwurfGeaendert && Array.isArray(re.ids)) {
+    const archiv = new Map((await speicher.alle()).map(b => [b.id, b]));
+    for (let i = 0; i < 2; i++) {
+      const id = re.ids[i]; if (!id || briefe[i].id === id) continue;
+      if (hatInhalt(briefe[i]) && !briefe[i].beispiel) await speicher.ablegen({ ...briefe[i], archiviertAm: Date.now() });
+      let b = geholt.get(id) || archiv.get(id); geholt.delete(id);
+      if (!b && index.briefe[id] && !index.briefe[id].geloescht) b = await briefHerunterladen(cfg, id);
+      if (b) { const { archiviertAm, ...rest } = b; briefe[i] = { ...LEER(), ...rest }; } else briefe[i] = LEER();
+      entwuerfeNeu = true;
+    }
+    syncMeta.entwurfGeaendert = re.geaendert; syncMeta.entwurfIds = briefe.map(b => b.id);
+  } else if (!re || syncMeta.entwurfGeaendert > re.geaendert) {
+    index.entwurf = { ids: briefe.map(b => b.id), geaendert: syncMeta.entwurfGeaendert || Date.now() }; indexNeu = true;
+  }
+  for (const b of geholt.values()) await speicher.ablegen({ ...b, archiviertAm: b.archiviertAm || Date.now() }); // nicht übernommene Entwürfe aufheben
+
+  // 5. Übersicht zurückschreiben (scheitert, wenn ein anderes Gerät dazwischen war → neuer Durchlauf)
+  if (indexNeu) {
+    const r = await gh(cfg, 'PUT', '/contents/index.json', { body: { message: 'Übersicht', content: zuBase64(JSON.stringify(index, null, 1)), ...(indexSha ? { sha: indexSha } : {}) } });
+    if (r.status === 409 || r.status === 422) return false;
+    await ghPruefen(r);
+  }
+  if (entwuerfeNeu) { signaturenMerken(); await speicher.schreiben('entwurf', briefe).catch(() => {}); formulareBauen(); vorschauPlanen(); }
+  syncMeta.zuletzt = Date.now(); await syncMetaSpeichern();
+  if (document.body.dataset.ansicht === 'archiv') archivZeigen();
+  return true;
+}
+
+let syncLaeuft = false, syncNochmal = false, syncTimer, syncFehlerMeldung = '';
+function syncPlanen(ms = 15000) { if (!syncCfg.lesen()) return; clearTimeout(syncTimer); syncTimer = setTimeout(synchronisieren, ms); }
+async function synchronisieren() {
+  const cfg = syncCfg.lesen(); if (!cfg) return syncAnzeigen();
+  if (syncLaeuft) { syncNochmal = true; return; }
+  clearTimeout(syncTimer); syncLaeuft = true; syncAnzeigen();
+  try {
+    let ok = false;
+    for (let versuch = 0; versuch < 3 && !ok; versuch++) ok = await syncDurchlauf(cfg);
+    syncFehlerMeldung = ok ? '' : 'Ein anderes Gerät synchronisiert gerade – gleich nochmal.';
+    if (!ok) syncPlanen(5000);
+  } catch (e) { console.warn(e); syncFehlerMeldung = syncFehlerText(e); }
+  finally { syncLaeuft = false; syncAnzeigen(); if (syncNochmal) { syncNochmal = false; syncPlanen(1000); } }
+}
+function syncAnzeigen() {
+  const cfg = syncCfg.lesen(), a = $('#sync-anzeige');
+  const zeit = syncMeta.zuletzt ? new Date(syncMeta.zuletzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  a.hidden = !cfg;
+  a.textContent = syncLaeuft ? '☁ …' : syncFehlerMeldung ? '☁ !' : '☁ ✓';
+  a.title = syncLaeuft ? 'Synchronisiere …' : syncFehlerMeldung || `Synchronisiert ${zeit}`;
+  a.classList.toggle('fehler', !!syncFehlerMeldung && !syncLaeuft);
+  const st = $('#sync-status');
+  if (st) st.textContent = !cfg ? 'Nicht eingerichtet – Briefe bleiben nur auf diesem Gerät.' : syncLaeuft ? 'Synchronisiere …' : syncFehlerMeldung || (zeit ? `✓ Zuletzt synchronisiert um ${zeit} Uhr.` : 'Noch nicht synchronisiert.');
+  const h = $('#archiv-hinweis');
+  if (h) h.textContent = cfg
+    ? 'Das Archiv wird automatisch über dein privates GitHub-Repository mit deinen anderen Geräten abgeglichen. „Archiv sichern“ ist zusätzlich eine Sicherung als Datei.'
+    : 'Das Archiv liegt in diesem Browser auf diesem Gerät. Zum Abgleich zwischen Geräten unter ⚙ die Synchronisierung einrichten – oder hier „Archiv sichern“ und auf dem anderen Gerät „Archiv laden“.';
+}
+async function syncEinrichten() {
+  const repo = $('#sync-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, ''), token = $('#sync-token').value.trim();
+  const st = $('#sync-status');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) { st.textContent = 'Bitte Repository (Konto/Name) und Token eintragen.'; return; }
+  st.textContent = 'Prüfe den Zugang …';
+  try {
+    const r = await ghPruefen(await gh({ repo, token }, 'GET', ''));
+    const info = await r.json();
+    if (!info.private) { st.textContent = 'Achtung: Dieses Repository ist öffentlich! Bitte ein privates Repository verwenden.'; return; }
+    syncCfg.setzen({ repo, token });
+    await synchronisieren();
+  } catch (e) { st.textContent = syncFehlerText(e); }
+}
+$('#sync-speichern').addEventListener('click', syncEinrichten);
+$('#sync-jetzt').addEventListener('click', synchronisieren);
+$('#sync-trennen').addEventListener('click', () => { syncCfg.setzen(null); $('#sync-token').value = ''; syncAnzeigen(); });
+$('#sync-anzeige').addEventListener('click', () => { ansicht('einstellungen'); synchronisieren(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncPlanen(500); });
+
 /* ================= Start ================= */
 (async () => {
+  await syncMetaLaden();
   briefe = await startdaten();
+  signaturenMerken();
+  if (!syncMeta.entwurfIds.length) syncMeta.entwurfIds = briefe.map(b => b.id);
   try { referenz = (await speicher.lesen('referenz')) || null; } catch {}
-  formulareBauen(); vorschauPlanen();
+  formulareBauen(); vorschauPlanen(); syncAnzeigen();
   schriftBereit.then(vorschauPlanen);
+  if (syncCfg.lesen()) synchronisieren();
 })();
 }
 </script>

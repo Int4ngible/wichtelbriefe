@@ -715,7 +715,10 @@ $('#karten').addEventListener('click', async e => {
     melden(`In Brief ${i + 1} geladen.`);
   } else if (t.dataset.loeschen !== undefined) {
     if (!confirm('Diesen Brief endgültig aus dem Archiv löschen?')) return;
-    await speicher.loeschen(brief.id); syncMeta.geloescht[brief.id] = Date.now(); syncMetaSpeichern(); syncPlanen(2000); archivZeigen(); archivDatenLaden();
+    await speicher.loeschen(brief.id);
+    if (briefe.some(b => b.id === brief.id)) syncMeta.ausArchiv[brief.id] = Date.now(); // ist noch Entwurf: nur aus dem Archiv nehmen
+    else syncMeta.geloescht[brief.id] = Date.now();
+    syncMetaSpeichern(); syncPlanen(2000); archivZeigen(); archivDatenLaden();
   }
 });
 $('#exportieren').addEventListener('click', async () => {
@@ -978,7 +981,7 @@ const syncCfg = {
   lesen() { const c = jsonLesen('flocke-github'); return c?.token && c?.repo ? c : null; },
   setzen(c) { try { c ? localStorage.setItem('flocke-github', JSON.stringify(c)) : localStorage.removeItem('flocke-github'); } catch {} }
 };
-let syncMeta = { entwurfGeaendert: 0, entwurfIds: [], geloescht: {}, zuletzt: 0 };
+let syncMeta = { entwurfGeaendert: 0, entwurfIds: [], geloescht: {}, ausArchiv: {}, zuletzt: 0 };
 async function syncMetaLaden() { try { syncMeta = { ...syncMeta, ...((await speicher.lesen('syncMeta')) || {}) }; } catch {} }
 const syncMetaSpeichern = () => speicher.schreiben('syncMeta', syncMeta).catch(() => {});
 
@@ -1096,13 +1099,29 @@ async function syncDurchlauf(cfg) {
     }
     if (l && (!rm || lz > rz)) {
       if (!l.b.geaendert) l.b.geaendert = lz || Date.now();
-      await briefHochladen(cfg, l.b); index.briefe[id] = { geaendert: l.b.geaendert }; indexNeu = true;
+      await briefHochladen(cfg, l.b); index.briefe[id] = { geaendert: l.b.geaendert, ...(rm && !rm.geloescht ? { archiviertAm: rm.archiviertAm, archivWeg: rm.archivWeg } : {}) }; indexNeu = true;
       if (l.ort === 'entwurf' && imArchiv.has(id)) { const { bildVorher, ausmalbildVorher, ...rest } = l.b; await speicher.ablegen({ ...rest, archiviertAm: imArchiv.get(id) }); }
     } else if (rm && (!l || rz > lz)) {
       const b = await briefHerunterladen(cfg, id);
       if (l?.ort === 'entwurf' && briefe[l.i].id === id) { briefe[l.i] = b; entwuerfeNeu = true; if (imArchiv.has(id)) await speicher.ablegen({ ...b, archiviertAm: imArchiv.get(id) }); }
       else if (!l && index.entwurf?.ids?.includes(id)) geholt.set(id, b); // Entwurf eines anderen Geräts – nicht ins Archiv
       else await speicher.ablegen({ ...b, archiviertAm: b.archiviertAm || rz });
+    }
+    // Archiv-Zustand abgleichen: Ein Brief kann zugleich Entwurf und im Archiv sein (PDF erstellt,
+    // aber noch nicht „Neuer Brief“). Das Archivieren ändert den Inhalt nicht, daher eigene Markierung.
+    const e = index.briefe[id];
+    if (e && !e.geloescht) {
+      const weg = Math.max(e.archivWeg || 0, syncMeta.ausArchiv[id] || 0); // nur aus dem Archiv genommen, Entwurf bleibt
+      if (weg > (e.archivWeg || 0)) { e.archivWeg = weg; indexNeu = true; }
+      delete syncMeta.ausArchiv[id];
+      const la = imArchiv.get(id) || 0, ra = (e.archiviertAm || 0) > weg ? e.archiviertAm : 0;
+      if (la > weg) { if (la > ra) { e.archiviertAm = la; indexNeu = true; } }
+      else if (la) { await speicher.loeschen(id); imArchiv.delete(id); }
+      else if (ra) {
+        let b = geholt.get(id) || (l?.ort === 'entwurf' && briefe[l.i].id === id ? briefe[l.i] : null) || await briefHerunterladen(cfg, id);
+        const { bildVorher, ausmalbildVorher, ...rest } = b; await speicher.ablegen({ ...rest, archiviertAm: ra });
+        imArchiv.set(id, ra);
+      }
     }
   }
 

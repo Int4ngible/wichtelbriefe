@@ -82,6 +82,7 @@ input:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 2px s
 
 /* Vorschau */
 .seitenlabel { font-size: 13px; color: var(--grau); margin-top: 6px; }
+[hidden] { display: none !important; }
 canvas.blatt { width: min(100%, 560px); aspect-ratio: 210 / 297; background: #fff; box-shadow: 0 3px 14px rgba(0,0,0,.14); display: block; }
 #vorschau .aktion { width: min(100%, 560px); background: none; position: static; }
 .warnung { margin-top: 10px; font-size: 14px; color: #8a3b00; background: #fff1dc; border-radius: 8px; padding: 8px 10px; }
@@ -147,7 +148,7 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
 <main>
   <section class="ansicht" id="schreiben">
     <div id="formulare"></div>
-    <div class="hinweis">Beim Erstellen des PDFs landen beide Briefe automatisch im Archiv. Drucken: <b>beidseitig, lange Kante</b>, <b>tatsächliche Größe / 100 %</b>. Danach an der gestrichelten Linie in der Mitte schneiden.</div>
+    <div class="hinweis">Beim Erstellen des PDFs landen beide Briefe automatisch im Archiv. Drucken: <b>einseitig</b>, <b>tatsächliche Größe / 100 %</b>. Danach an der gestrichelten Linie in der Mitte schneiden.</div>
     <div class="aktion"><button class="btn haupt" data-pdf>PDF erstellen</button></div>
   </section>
 
@@ -247,6 +248,8 @@ const heute = () => isoDatum(new Date());
 const morgen = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoDatum(d); };
 const tagDanach = iso => { const [y, m, d] = iso.split('-').map(Number); return isoDatum(new Date(y, m - 1, d + 1)); };
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// Rückseite mit Ausmalbild – derzeit aus (nur Vorderseite). Auf true setzen, um sie wieder einzuschalten.
+const MIT_RUECKSEITE = false;
 const LEER = () => ({ id: neueId(), datum: morgen(), anrede: '', text: '', gruss: 'Deine Flocke', idee: '', bild: null, ausmalAn: true, ausmalbild: null });
 const hatInhalt = b => !!(b.text.trim() || b.anrede.trim() || b.bild || b.ausmalbild);
 const datumLang = iso => { const [y, m, d] = (iso || '').split('-').map(Number); if (!y) return ''; return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
@@ -328,8 +331,8 @@ function formulareBauen() {
       <input type="text" id="gruss${i}" data-i="${i}" data-k="gruss" value="${esc(b.gruss)}">
       <div class="warnung" id="warnung${i}" role="status"></div>
       ${bildBereich(b, i, 'bild')}
-      <label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
-      ${b.ausmalAn ? bildBereich(b, i, 'ausmalbild') : ''}
+      ${MIT_RUECKSEITE ? `<label class="check"><input type="checkbox" data-i="${i}" data-k="ausmalAn" ${b.ausmalAn ? 'checked' : ''}> Ausmalbild auf der Rückseite</label>
+      ${b.ausmalAn ? bildBereich(b, i, 'ausmalbild') : ''}` : ''}
       <div class="ki-status ${kiLaeuft[i] ? 'laeuft' : ''}" id="kistatus${i}" role="status">${esc(kiStatus[i])}</div>
       <div class="zeile" style="margin-top:12px"><button class="btn leise" data-neu="${i}" ${kiLaeuft[i] ? 'disabled' : ''}>Neuer Brief (der jetzige kommt ins Archiv)</button></div>
     </fieldset>`).join('');
@@ -579,7 +582,7 @@ async function ausmalZeichnen(c, b, y0, k, vorschau) {
   }
   c.restore();
 }
-const rueckseiteNoetig = (vorschau) => briefe.some(b => b.ausmalAn && (vorschau || b.ausmalbild));
+const rueckseiteNoetig = (vorschau) => MIT_RUECKSEITE && briefe.some(b => b.ausmalAn && (vorschau || b.ausmalbild));
 async function seiteZeichnen(canvas, seite, k, vorschau) {
   canvas.width = Math.round(210 * k); canvas.height = Math.round(297 * k);
   const c = canvas.getContext('2d');

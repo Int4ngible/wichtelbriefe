@@ -583,9 +583,9 @@ async function ausmalZeichnen(c, b, y0, k, vorschau) {
   c.restore();
 }
 const rueckseiteNoetig = (vorschau) => MIT_RUECKSEITE && briefe.some(b => b.ausmalAn && (vorschau || b.ausmalbild));
-// Schnittlinie: gestrichelter Rahmen um jeden Brief, 7 mm vom Blattrand (Inhalt beginnt bei 9 mm),
+// Schnittlinie: gestrichelter Rahmen um jeden Brief, 4 mm vom Blattrand (Inhalt beginnt bei 9 mm),
 // so nah am Rand, wie Drucker noch sicher drucken.
-const SCHNITT = 7;
+const SCHNITT = 4;
 function schnittmarken(c, k) {
   const m = v => v * k;
   c.save(); c.strokeStyle = '#8a8076'; c.lineWidth = m(.25); c.setLineDash([m(2), m(1.5)]);

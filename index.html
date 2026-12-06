@@ -148,7 +148,7 @@ select { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 8px; 
 <main>
   <section class="ansicht" id="schreiben">
     <div id="formulare"></div>
-    <div class="hinweis">Beim Erstellen des PDFs landen beide Briefe automatisch im Archiv. Drucken: <b>einseitig</b>, <b>tatsächliche Größe / 100 %</b>. Danach entlang der Schnittmarken an den Ecken schneiden (ergibt zwei Karten 19,6 × 13,45 cm).</div>
+    <div class="hinweis">Beim Erstellen des PDFs landen beide Briefe automatisch im Archiv. Drucken: <b>einseitig</b>, <b>tatsächliche Größe / 100 %</b>. Danach entlang der gestrichelten Linien schneiden (ergibt zwei Karten 19,6 × 13,45 cm).</div>
     <div class="aktion"><button class="btn haupt" data-pdf>PDF erstellen</button></div>
   </section>
 
@@ -583,21 +583,13 @@ async function ausmalZeichnen(c, b, y0, k, vorschau) {
   c.restore();
 }
 const rueckseiteNoetig = (vorschau) => MIT_RUECKSEITE && briefe.some(b => b.ausmalAn && (vorschau || b.ausmalbild));
-// Schnittmarken: Eckwinkel um jeden Brief, 7 mm vom Blattrand (Inhalt beginnt bei 9 mm).
-// Die Marken liegen außerhalb der Schnittkante und bleiben so weit vom Rand, dass Drucker sie noch drucken.
+// Schnittlinie: gestrichelter Rahmen um jeden Brief, 7 mm vom Blattrand (Inhalt beginnt bei 9 mm),
+// so nah am Rand, wie Drucker noch sicher drucken.
 const SCHNITT = 7;
 function schnittmarken(c, k) {
-  const m = v => v * k, abstand = .8, laenge = 3;
-  c.save(); c.strokeStyle = '#6f655c'; c.lineWidth = m(.2); c.lineCap = 'butt';
-  for (const y0 of [0, 148.5]) {
-    const l = SCHNITT, r = 210 - SCHNITT, o = y0 + SCHNITT, u = y0 + 148.5 - SCHNITT;
-    for (const [x, y, sx, sy] of [[l, o, -1, -1], [r, o, 1, -1], [l, u, -1, 1], [r, u, 1, 1]]) {
-      c.beginPath();
-      c.moveTo(m(x + sx * abstand), m(y)); c.lineTo(m(x + sx * (abstand + laenge)), m(y)); // waagerecht
-      c.moveTo(m(x), m(y + sy * abstand)); c.lineTo(m(x), m(y + sy * (abstand + laenge))); // senkrecht
-      c.stroke();
-    }
-  }
+  const m = v => v * k;
+  c.save(); c.strokeStyle = '#8a8076'; c.lineWidth = m(.25); c.setLineDash([m(2), m(1.5)]);
+  for (const y0 of [0, 148.5]) c.strokeRect(m(SCHNITT), m(y0 + SCHNITT), m(210 - 2 * SCHNITT), m(148.5 - 2 * SCHNITT));
   c.restore();
 }
 async function seiteZeichnen(canvas, seite, k, vorschau) {
